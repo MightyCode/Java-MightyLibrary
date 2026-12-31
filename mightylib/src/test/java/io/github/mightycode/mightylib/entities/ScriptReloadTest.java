@@ -502,7 +502,7 @@ class ScriptReloadTest {
     }
 
     @Test
-    void theBoxesDeclaredKeptKeepTheirStateTheBoxesMadeAgainLoseIt() throws Exception {
+    void theBoxesDeclaredKeepTheirStateMadeAgainOrNot() throws Exception {
         String boxes = "Mover.components = { hurtbox = { invincibleTime = 5 }, hitbox = { box = {8, 0, 8, 8} } }";
         Entity mover = start(First(boxes));
         Hurtbox hurtbox = mover.component(Hurtbox.class);
@@ -518,12 +518,12 @@ class ScriptReloadTest {
         assertSame(hitbox, mover.component(Hitbox.class));
         assertTrue(hurtbox.isInvincible());
 
-        // Changed: made again, the invincibility lost, the hitbox listed once
+        // Changed: made again, the invincibility going on, the hitbox listed once
         reload(Second("Mover.components = { hurtbox = { invincibleTime = 2 }, hitbox = { box = {8, 0, 8, 8} } }"));
         fixture.world.update(TICK);
         Hurtbox made = mover.component(Hurtbox.class);
         assertNotSame(hurtbox, made);
-        assertFalse(made.isInvincible());
+        assertTrue(made.isInvincible());
         assertEquals(2, made.invincibleTime(), 1e-6);
         assertEquals(1, fixture.world.combat().hurtboxes().size());
         assertEquals(1, fixture.world.combat().hitboxes().size());

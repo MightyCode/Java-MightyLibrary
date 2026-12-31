@@ -1,15 +1,24 @@
 package io.github.mightycode.mightylib.entities.internal;
 
+import io.github.mightycode.mightylib.entities.ArcadeZoneComponent;
 import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.FlashComponent;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.ShakeComponent;
+import io.github.mightycode.mightylib.entities.TilesComponent;
 import io.github.mightycode.mightylib.entities.combat.EntityCombat;
 import io.github.mightycode.mightylib.entities.combat.Hit;
+import io.github.mightycode.mightylib.graphics.renderer._2D.SpriteFlash;
+import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.scheduling.Scheduler;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptTable;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
+
+import java.util.List;
 
 /** The access of the engine to the package-private members of the entities (AccessSlot). */
 public final class EntitiesAccess {
@@ -94,6 +103,35 @@ public final class EntitiesAccess {
         /** The scheduler of the entity, null while none was asked for (Entity.scheduler makes it). */
         Scheduler existingScheduler(Entity entity);
     }
+
+    /** What the declarations of the engine keep of a component made again by a reload (IDeclarationReader.keep). */
+    public interface IComponentStates {
+        /** onAwake was called: before it, what starts with the entity (a sound, a route) has not started. */
+        boolean isAwoken(EntityComponent component);
+
+        /** The entities already told in by the zone that this one replaces: they do not enter again. */
+        void resumeZone(ArcadeZoneComponent zone, List<Entity> told);
+
+        /** The box of the previous zone, nothing when it has none of its own. */
+        void copyZoneBox(ArcadeZoneComponent zone, ArcadeZoneComponent previous);
+
+        /** The visibility and the cut of the previous tiles, with their offset and their size when asked. */
+        void copyTiles(TilesComponent tiles, TilesComponent previous, boolean offset, boolean size);
+
+        /** The flash of the component, taken from it: its removal does not stop it. */
+        SpriteFlash takeFlash(FlashComponent flash);
+
+        void resumeFlash(FlashComponent flash, SpriteFlash state);
+
+        /** The shake running, null for none. */
+        Shaking2D shaking(ShakeComponent shake);
+    }
+
+    private static final AccessSlot<IComponentStates> COMPONENT_STATES = new AccessSlot<>(ScriptComponent.class);
+
+    public static IComponentStates componentStates() { return COMPONENT_STATES.get(); }
+
+    public static void setComponentStates(IComponentStates access) { COMPONENT_STATES.set(access); }
 
     private static final AccessSlot<IScriptSpawns> SCRIPT_SPAWNS = new AccessSlot<>(ScriptComponent.class);
     private static final AccessSlot<IScriptReloads> SCRIPT_RELOADS = new AccessSlot<>(ScriptComponent.class);

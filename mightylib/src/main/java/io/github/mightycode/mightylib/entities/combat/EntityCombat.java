@@ -95,6 +95,16 @@ public final class EntityCombat {
             public void resolve(EntityCombat combat, float seconds) {
                 combat.resolve(seconds);
             }
+
+            @Override
+            public void copyBox(Hitbox hitbox, Hitbox previous) {
+                hitbox.copyBox(previous);
+            }
+
+            @Override
+            public void copyLastHit(Hurtbox hurtbox, Hurtbox previous) {
+                hurtbox.copyLastHit(previous);
+            }
         });
     }
 

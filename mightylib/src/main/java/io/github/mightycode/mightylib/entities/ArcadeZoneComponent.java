@@ -190,6 +190,12 @@ public final class ArcadeZoneComponent extends EntityComponent {
         place();
     }
 
+    // The box of another zone, when it has one of its own
+    void copyBox(ArcadeZoneComponent previous) {
+        if (previous.ownBox)
+            setBox(previous.boxX, previous.boxY, previous.boxWidth, previous.boxHeight);
+    }
+
     // On the body of its entity, else on the one of the nearest carrier that has one, else where the entity is: at the
     // end of each pass of its world, once every entity moved. Nothing out of a world
     void place() {

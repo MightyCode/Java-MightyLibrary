@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.entities.internal;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.entities.TilesComponent;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -114,6 +115,11 @@ public final class TilesDeclaration {
         return pair;
     }
 
+    private static IDeclaredState Keep(TilesComponent previous, DeclaredFields before) {
+        return (component, fields) -> EntitiesAccess.componentStates().copyTiles((TilesComponent) component, previous,
+                fields.isSame(before, "offset"), fields.isSame(before, "size"));
+    }
+
     /** The methods of {@code self.tiles}, with the refusals of the declaration. */
     static void Register(ScriptingSection scripting) {
         scripting.component(TilesComponent.class, "tiles")
@@ -141,7 +147,8 @@ public final class TilesDeclaration {
                 .function("setOffset", ScriptSignature.of("Draws from the top left corner of the entity plus this "
                                 + "offset, units").argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER),
                         (tiles, call) -> tiles.setOffset((float) call.number(0), (float) call.number(1)));
-        scripting.declarable("tiles", FIELDS, TilesDeclaration::Make);
+        scripting.declarable("tiles", FIELDS,
+                new KeepingReader<>(TilesDeclaration::Make, TilesComponent.class, TilesDeclaration::Keep));
     }
 
     // Called at each tick by some scripts: nothing allocated

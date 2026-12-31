@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.FlashComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
+import io.github.mightycode.mightylib.graphics.renderer._2D.SpriteFlash;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
@@ -25,6 +27,12 @@ public final class FlashDeclaration {
     /** The reader of the declarable. */
     public static EntityComponent Make(Entity entity, DeclaredFields fields) {
         return new FlashComponent();
+    }
+
+    // The flash going on, a blink without end included
+    private static IDeclaredState Keep(FlashComponent previous, DeclaredFields before) {
+        SpriteFlash flash = EntitiesAccess.componentStates().takeFlash(previous);
+        return (component, fields) -> EntitiesAccess.componentStates().resumeFlash((FlashComponent) component, flash);
     }
 
     /** The methods of {@code self.flash}. */
@@ -50,6 +58,7 @@ public final class FlashDeclaration {
                 .function("isActive", ScriptSignature.of("A flash is going on, the normal half of its blinks included")
                                 .returns("active", EScriptType.BOOLEAN),
                         (flash, call) -> call.result(flash.isActive()));
-        scripting.declarable("flash", FIELDS, FlashDeclaration::Make);
+        scripting.declarable("flash", FIELDS,
+                new KeepingReader<>(FlashDeclaration::Make, FlashComponent.class, FlashDeclaration::Keep));
     }
 }

@@ -100,6 +100,11 @@ public final class ShakeComponent extends EntityComponent {
         stop();
     }
 
+    // The shake running, null for none
+    Shaking2D shaking() {
+        return shaking;
+    }
+
     // Read by the drawings of the entity, whatever the order of the components
     private void place() {
         if (entity() != null)

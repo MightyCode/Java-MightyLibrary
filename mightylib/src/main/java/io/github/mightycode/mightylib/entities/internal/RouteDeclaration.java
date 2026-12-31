@@ -3,12 +3,14 @@ package io.github.mightycode.mightylib.entities.internal;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.IDeclaredState;
 import io.github.mightycode.mightylib.entities.MapRoutes;
 import io.github.mightycode.mightylib.entities.RouteComponent;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.physics.route.ERouteMode;
 import io.github.mightycode.mightylib.physics.route.ERouteShape;
 import io.github.mightycode.mightylib.physics.route.Route;
+import io.github.mightycode.mightylib.physics.route.RouteFollower;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
@@ -123,6 +125,40 @@ public final class RouteDeclaration {
             throw new ScriptException("points: " + e.getMessage());
         }
         return builder.build();
+    }
+
+    // Where the entity is on its route, and what the script changed of its course
+    static IDeclaredState Keep(RouteComponent previous, DeclaredFields before) {
+        // Before the entity is awake, the route has not started: the new one starts with it
+        boolean awoken = EntitiesAccess.componentStates().isAwoken(previous);
+        return (component, fields) -> {
+            RouteComponent next = (RouteComponent) component;
+            RouteFollower from = previous.follower();
+            if (fields.isSame(before, "speed", "duration")) {
+                if (Float.isNaN(from.duration()))
+                    next.setSpeed(from.speed());
+                else
+                    next.setDuration(from.duration());
+            }
+            if (fields.isSame(before, "wait"))
+                next.setWait(from.waitTime());
+            if (fields.isSame(before, "mode"))
+                next.setMode(from.mode());
+            // Points declared by the script start where the entity is: once it moved, another route, from its start
+            if (awoken && IsSame(previous.route(), next.route()))
+                next.restore(previous.isRunning(), previous.direction(), previous.progress(), previous.waitLeft());
+        };
+    }
+
+    private static boolean IsSame(Route route, Route other) {
+        if (route.shape() != other.shape() || route.isClosed() != other.isClosed()
+                || route.pointCount() != other.pointCount())
+            return false;
+        for (int i = 0; i < route.pointCount(); ++i) {
+            if (route.pointX(i) != other.pointX(i) || route.pointY(i) != other.pointY(i))
+                return false;
+        }
+        return true;
     }
 
     // The callback of the script of the entity, the point from 1

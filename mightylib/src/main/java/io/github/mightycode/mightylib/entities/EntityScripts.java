@@ -90,7 +90,7 @@ final class EntityScripts {
     // the current call of glue.declare, added to the entity once all are made
     private DeclaredFields declaring;
     private int declaringIndex = -1;
-    private final List<EntityComponent> declared = new ArrayList<>();
+    private final List<DeclaredComponent> declared = new ArrayList<>();
     // The methods of the registry that have a body, each with its Lua function
     private final List<EntityMethod> boundMethods = new ArrayList<>();
     private final List<IScriptRef> boundFunctions = new ArrayList<>();
@@ -887,7 +887,7 @@ final class EntityScripts {
      *
      * @return false when the declaration failed
      */
-    boolean declare(ScriptType type, IScriptRef self, Entity entity, List<EntityComponent> components) {
+    boolean declare(ScriptType type, IScriptRef self, Entity entity, List<DeclaredComponent> components) {
         declared.clear();
         declaring = null;
         declaringIndex = -1;
@@ -897,13 +897,13 @@ final class EntityScripts {
         declaringIndex = -1;
         if (made) {
             for (int i = 0; i < declared.size(); ++i) {
-                entity.add(declared.get(i));
+                entity.add(declared.get(i).component);
                 components.add(declared.get(i));
             }
         } else {
             // Those made before the one that is refused
             for (int i = 0; i < declared.size(); ++i)
-                declared.get(i).discard();
+                declared.get(i).component.onDiscarded();
         }
         declared.clear();
         return made;
@@ -956,7 +956,7 @@ final class EntityScripts {
         if (component == null)
             throw new IllegalStateException("The reader of the declarable " + declarable.name() + " of "
                     + declarable.plugin() + " made no component");
-        declared.add(component);
+        declared.add(new DeclaredComponent(declarable, fields, component));
         call.result(null);
     }
 

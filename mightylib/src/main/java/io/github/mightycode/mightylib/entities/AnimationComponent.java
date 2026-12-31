@@ -335,11 +335,11 @@ public final class AnimationComponent extends EntityComponent {
         Animator animator = animator();
         if (animator != null && animator.getListener() == relay)
             animator.setListener(gameListener);
-        discard();
+        onDiscarded();
     }
 
     @Override
-    void discard() {
+    protected void onDiscarded() {
         if (ownsRenderer && renderer != null)
             renderer.unload();
     }
