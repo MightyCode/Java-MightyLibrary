@@ -63,6 +63,7 @@ Priorité, en tête de chaque ligne (donnée à l'écriture, revue quand le syst
 - **[3]** **Coût d'un service de son écrit en entier par un jeu** : non mesuré (`tickCpuMs` à -1 dans `stats`) tant qu'il n'appelle pas `EngineStats.countSoundTick`.
 
 ## Kit de test (`architecture/kit-de-test.md`)
+- **[1]** **Mesure d'allocation qui rougit dans la suite complète** *(bug relevé)* : `ScreenEffects2DGLTest.aFadeDrawnAtEachFrameAllocatesNothing` a échoué une fois le 2026-12-31 (2,44 octets par opération pour 1 au plus ; 1 464 à 7 656 octets à la passe longue, 0 à la courte), la suite tournant sur plusieurs processus ; la classe relancée seule passe. Cause non cherchée. Cible : savoir ce qui alloue pendant la passe longue (`Allocations`), pas relever le seuil.
 - **[3]** **Images de référence : suites**
   - **[3]** Séries macOS et d'autres pilotes (une par machine qui lance les tests : `python tools/references.py --update` sur elle).
   - **[3]** Comparaison perceptuelle (FLIP) si le bruit des pilotes l'exige (aujourd'hui : écart par canal et nombre de pixels, `decisions.md`).
