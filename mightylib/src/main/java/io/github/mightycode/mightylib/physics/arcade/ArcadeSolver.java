@@ -826,9 +826,7 @@ final class ArcadeSolver {
     // box covers more cells of the hash than there are bodies (same result).
     int query(int left, int top, int right, int bottom, int mask, ArcadeBody exclude, List<ArcadeBody> out) {
         out.clear();
-        long columns = ((right - 1) >> ArcadeSpatialHash.CELL_SHIFT) - (left >> ArcadeSpatialHash.CELL_SHIFT) + 1L;
-        long rows = ((bottom - 1) >> ArcadeSpatialHash.CELL_SHIFT) - (top >> ArcadeSpatialHash.CELL_SHIFT) + 1L;
-        if (exhaustive || columns * rows > bodies.size()) {
+        if (exhaustive || hash.cellsOf(left, top, right, bottom) > bodies.size()) {
             for (int i = 0; i < bodies.size(); ++i) {
                 ArcadeBody other = bodies.get(i);
                 if (other != exclude && (other.categories & mask) != 0 && overlaps(other, left, top, right, bottom))
@@ -856,9 +854,7 @@ final class ArcadeSolver {
     boolean anyBodyIn(int left, int top, int right, int bottom, int mask, ArcadeBody exclude) {
         if (mask == 0)
             return false;
-        long columns = ((right - 1) >> ArcadeSpatialHash.CELL_SHIFT) - (left >> ArcadeSpatialHash.CELL_SHIFT) + 1L;
-        long rows = ((bottom - 1) >> ArcadeSpatialHash.CELL_SHIFT) - (top >> ArcadeSpatialHash.CELL_SHIFT) + 1L;
-        if (exhaustive || columns * rows > bodies.size()) {
+        if (exhaustive || hash.cellsOf(left, top, right, bottom) > bodies.size()) {
             for (int i = 0; i < bodies.size(); ++i) {
                 ArcadeBody other = bodies.get(i);
                 if (other != exclude && (other.categories & mask) != 0 && overlaps(other, left, top, right, bottom))

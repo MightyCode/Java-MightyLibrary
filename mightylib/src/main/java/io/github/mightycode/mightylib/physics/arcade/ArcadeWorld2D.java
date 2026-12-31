@@ -56,6 +56,10 @@ public final class ArcadeWorld2D {
     public static final int MAX_FIT_CELLS = 1 << 20;
     /** Farthest shift that {@link #findFreePlace} searches, in pixels of physics (256). */
     public static final int MAX_FREE_PLACE_PIXELS = 256;
+    /** Smallest side of a cell of {@link #setCellPixels} (8). */
+    public static final int MIN_CELL_PIXELS = 8;
+    /** Largest side of a cell of {@link #setCellPixels} (65 536). */
+    public static final int MAX_CELL_PIXELS = 1 << 16;
 
     private static final IArcadeStepListener[] NO_STEP_LISTENERS = new IArcadeStepListener[0];
     // Beyond it a float of fits is out of the pixels of a body, before any rounding (2^32: no overflow of a long)
@@ -242,6 +246,26 @@ public final class ArcadeWorld2D {
             throw new IllegalStateException("Pixels per unit set after the creation of a body");
 
         this.pixelsPerUnit = pixelsPerUnit;
+        return this;
+    }
+
+    /** The side of a cell of the index of the bodies, in physics pixels: 64 by default. */
+    public int cellPixels() {
+        return solver.hash().cellSize();
+    }
+
+    /**
+     * Changes the side of a cell of the index of the bodies, in physics pixels: about the size of the largest common
+     * body (each body is listed in every cell it overlaps). Only the cost of the searches changes, never their
+     * results; the bodies are listed again, so once when the world is made rather than during the game.
+     * @param cellPixels a power of two, from {@link #MIN_CELL_PIXELS} to {@link #MAX_CELL_PIXELS}
+     */
+    public ArcadeWorld2D setCellPixels(int cellPixels) {
+        if (cellPixels < MIN_CELL_PIXELS || cellPixels > MAX_CELL_PIXELS || Integer.bitCount(cellPixels) != 1)
+            throw new IllegalArgumentException("The side of a cell is a power of two from " + MIN_CELL_PIXELS + " to "
+                    + MAX_CELL_PIXELS + " pixels, got " + cellPixels);
+
+        solver.hash().setCellSize(cellPixels, bodies);
         return this;
     }
 

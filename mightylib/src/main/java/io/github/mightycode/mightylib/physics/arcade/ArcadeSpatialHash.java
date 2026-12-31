@@ -1,17 +1,20 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
 import java.util.Arrays;
+import java.util.List;
 
-// The bodies of a world by square cells of CELL_SIZE pixels, for the searches of the solver: a body is listed in every
+// The bodies of a world by square cells of cellSize() pixels, for the searches of the solver: a body is listed in every
 // cell its box overlaps, updated only when that range of cells changes. The cells are an open addressing table (keys
 // never removed: an empty cell stays until the table is rebuilt, which drops the empty ones, into spare arrays when
 // its size does not change) whose lists are linked nodes of a pool: allocation free once the arrays are large enough,
 // also for bodies that keep entering new cells.
 final class ArcadeSpatialHash {
-    static final int CELL_SHIFT = 6;
-    static final int CELL_SIZE = 1 << CELL_SHIFT;
+    static final int DEFAULT_CELL_SIZE = 64;
 
     private static final int NONE = -1;
+
+    // The side of a cell is 1 << cellShift pixels
+    private int cellShift = Integer.numberOfTrailingZeros(DEFAULT_CELL_SIZE);
 
     // Table of the cells: key (column and row packed), first node of its list, NONE for an empty slot
     private long[] keys = new long[64];
@@ -36,12 +39,40 @@ final class ArcadeSpatialHash {
     private ArcadeBody[] results = new ArcadeBody[16];
     private int resultCount;
 
+    int cellSize() {
+        return 1 << cellShift;
+    }
+
+    // Changes the side of the cells (a power of two): the bodies it holds are listed again
+    void setCellSize(int cellSize, List<ArcadeBody> bodies) {
+        int shift = Integer.numberOfTrailingZeros(cellSize);
+        if (shift == cellShift)
+            return;
+
+        cellShift = shift;
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody body = bodies.get(i);
+            // Out of the cells it was listed in, whose range it keeps
+            if (body.inHash) {
+                remove(body);
+                update(body);
+            }
+        }
+    }
+
+    // How many cells the box overlaps (left, top included; right, bottom excluded)
+    long cellsOf(int left, int top, int right, int bottom) {
+        long columns = ((right - 1) >> cellShift) - (left >> cellShift) + 1L;
+        long rows = ((bottom - 1) >> cellShift) - (top >> cellShift) + 1L;
+        return columns * rows;
+    }
+
     // Lists the body in the cells of its box, or moves it to them if they changed
     void update(ArcadeBody body) {
-        int column0 = body.x >> CELL_SHIFT;
-        int row0 = body.y >> CELL_SHIFT;
-        int column1 = (body.x + body.width - 1) >> CELL_SHIFT;
-        int row1 = (body.y + body.height - 1) >> CELL_SHIFT;
+        int column0 = body.x >> cellShift;
+        int row0 = body.y >> cellShift;
+        int column1 = (body.x + body.width - 1) >> cellShift;
+        int row1 = (body.y + body.height - 1) >> cellShift;
         if (body.inHash) {
             if (column0 == body.hashColumn0 && row0 == body.hashRow0 && column1 == body.hashColumn1
                     && row1 == body.hashRow1)
@@ -80,10 +111,10 @@ final class ArcadeSpatialHash {
         ++queryMark;
         ArcadeBody[] array = results;
         int count = 0;
-        int column0 = left >> CELL_SHIFT;
-        int row0 = top >> CELL_SHIFT;
-        int column1 = (right - 1) >> CELL_SHIFT;
-        int row1 = (bottom - 1) >> CELL_SHIFT;
+        int column0 = left >> cellShift;
+        int row0 = top >> cellShift;
+        int column1 = (right - 1) >> cellShift;
+        int row1 = (bottom - 1) >> cellShift;
         for (int row = row0; row <= row1; ++row) {
             for (int column = column0; column <= column1; ++column) {
                 int slot = slotOf(key(column, row), false);
@@ -124,10 +155,10 @@ final class ArcadeSpatialHash {
     // Whether a body but the excluded one, whose categories have a bit of the mask, overlaps the box (left, top
     // included; right, bottom excluded): stops at the first, no order and no results kept
     boolean any(int left, int top, int right, int bottom, int mask, ArcadeBody exclude) {
-        int column0 = left >> CELL_SHIFT;
-        int row0 = top >> CELL_SHIFT;
-        int column1 = (right - 1) >> CELL_SHIFT;
-        int row1 = (bottom - 1) >> CELL_SHIFT;
+        int column0 = left >> cellShift;
+        int row0 = top >> cellShift;
+        int column1 = (right - 1) >> cellShift;
+        int row1 = (bottom - 1) >> cellShift;
         for (int row = row0; row <= row1; ++row) {
             for (int column = column0; column <= column1; ++column) {
                 int slot = slotOf(key(column, row), false);
