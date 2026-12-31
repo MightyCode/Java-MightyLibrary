@@ -21,6 +21,7 @@ import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
+import io.github.mightycode.mightylib.integrations.links.ILinkService;
 import io.github.mightycode.mightylib.main.internal.BuildVersions;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.SeenFiles;
@@ -575,6 +576,9 @@ public final class Engine implements IView {
     // The scripts (service mightylib:scripting)
     public IScriptService scripting() { return service(EngineServices.SCRIPTING); }
 
+    // The web pages opened for the player (service mightylib:links)
+    public ILinkService links() { return service(EngineServices.LINKS); }
+
     // The scenes of the main context
     public ISceneManager sceneManager() { return sceneManager; }
 
@@ -1061,6 +1065,7 @@ public final class Engine implements IView {
         if (underTest) {
             Logger.Info(Logger.CATEGORY_SOUND, "Run by the test kit: no sound device");
             services.override(EngineServices.SOUND, EnginePlugin.SilentSound());
+            services.override(EngineServices.LINKS, EnginePlugin.UnopenedLinks());
         } else if (config.isSoundForcedSilent()) {
             Logger.Info(Logger.CATEGORY_SOUND, EngineConfig.SOUND_PROPERTY + "=silent: no sound device");
             services.override(EngineServices.SOUND, EnginePlugin.SilentSound());

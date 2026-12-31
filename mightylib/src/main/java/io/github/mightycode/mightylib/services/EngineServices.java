@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.services;
 import io.github.mightycode.mightylib.console.IConsoleService;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
+import io.github.mightycode.mightylib.integrations.links.ILinkService;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.sounds.IMusicService;
@@ -34,6 +35,10 @@ public final class EngineServices {
     // Always registered: Lua, a service that runs no script as fallback
     public static final ServiceKey<IScriptService> SCRIPTING =
             ServiceKey.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "scripting"), IScriptService.class);
+
+    // Always registered, without fallback: the web pages opened in the browser of the player
+    public static final ServiceKey<ILinkService> LINKS =
+            ServiceKey.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "links"), ILinkService.class);
 
     // Only when the player has access to the commands (EngineConfig.setCommandAccess): test it with hasService
     public static final ServiceKey<IConsoleService> CONSOLE =

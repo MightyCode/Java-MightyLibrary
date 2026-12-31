@@ -1,10 +1,12 @@
 package io.github.mightycode.mightylib.replay;
 
+import io.github.mightycode.mightylib.integrations.links.LinkService;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.saves.GameSaves;
+import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import org.junit.jupiter.api.AfterEach;
@@ -18,6 +20,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -142,6 +145,35 @@ class ReplaysGLTest {
         assertTrue(report.firstDifference() > 1 && report.firstDifference() < 100, report::toString);
         // The time and the draws stay the same
         assertFalse(report.differences().contains("clock"), report::toString);
+    }
+
+    // Opens a page at its third tick
+    static final class LinkScene extends Scene {
+        static final List<String> OPENED = new ArrayList<>();
+        static final List<Boolean> ANSWERS = new ArrayList<>();
+
+        private int ticks;
+
+        @Override
+        public void update() {
+            super.update();
+            if (++ticks == 3)
+                ANSWERS.add(new LinkService(engine(), OPENED::add).open("https://example.org"));
+        }
+    }
+
+    // The browser of the player isn't started again, the scene gets the same answer
+    @Test
+    void aLinkIsNotOpenedAgain() {
+        LinkScene.OPENED.clear();
+        LinkScene.ANSWERS.clear();
+        runner.start(LinkScene::new).untilLoaded();
+        play(1, 10);
+        assertEquals(List.of("https://example.org"), LinkScene.OPENED);
+
+        assertTrue(runner.replay(replays().take(), LinkScene::new).isIdentical());
+        assertEquals(List.of(true, true), LinkScene.ANSWERS);
+        assertEquals(1, LinkScene.OPENED.size());
     }
 
     @Test
