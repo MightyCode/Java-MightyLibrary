@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.inputType.InputAnd;
+import io.github.mightycode.mightylib.inputs.inputType.InputByPlayer;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
 import io.github.mightycode.mightylib.inputs.inputType.InputOnScheme;
@@ -20,9 +21,9 @@ import java.util.function.BooleanSupplier;
 
 /**
  * Waits for the next input of the player in a group, for a screen where they choose the ones of the actions: a key or a
- * mouse button for a scheme, a button, a trigger or a direction of a stick of any gamepad for the gamepads. The first one
- * pressed is taken at once, so never several together. What is held when it starts does not count before it is released,
- * and prevents nothing. Main thread.
+ * mouse button for a scheme, a button, a trigger or a direction of a stick of any gamepad for the gamepads, also for the
+ * group of one player. The first one pressed is taken at once, so never several together. What is held when it starts
+ * does not count before it is released, and prevents nothing. Main thread.
  *
  * <pre>{@code
  * InputPicker picker = new InputPicker(inputs, group).start();
@@ -48,6 +49,7 @@ public final class InputPicker {
     // buttons and the two directions of its axes
     private static final int MOUSE = KeyboardManager.KEYS;
     private static final int GAMEPADS = MOUSE + MouseManager.MOUSE_BUTTONS;
+    private static final int ANY_SLOT = -1;
     private static final int OF_GAMEPAD = Gamepad.BUTTONS + 2 * Gamepad.AXES;
 
     private final IInputManager inputs;
@@ -302,7 +304,7 @@ public final class InputPicker {
         if (cancelAction == null)
             return false;
         IAction binding = inputs.bindings(cancelAction).binding();
-        return (binding != null && isHeld(binding)) || (isCancelSimulated() && !simulationIgnored);
+        return (binding != null && isHeld(binding, ANY_SLOT)) || (isCancelSimulated() && !simulationIgnored);
     }
 
     // For any player, as its real inputs
@@ -318,13 +320,16 @@ public final class InputPicker {
     }
 
     // An input held since before the start does not count here either: a stuck key hides no other way to cancel
-    private boolean isHeld(IAction input) {
+    // onlySlot: the gamepad looked at, or any
+    private boolean isHeld(IAction input, int onlySlot) {
         if (input instanceof InputOr)
-            return isHeld(((InputOr) input).first()) || isHeld(((InputOr) input).second());
+            return isHeld(((InputOr) input).first(), onlySlot) || isHeld(((InputOr) input).second(), onlySlot);
         if (input instanceof InputAnd)
-            return isHeld(((InputAnd) input).first()) && isHeld(((InputAnd) input).second());
+            return isHeld(((InputAnd) input).first(), onlySlot) && isHeld(((InputAnd) input).second(), onlySlot);
         if (input instanceof InputOnScheme)
-            return isHeld(((InputOnScheme) input).input());
+            return isHeld(((InputOnScheme) input).input(), onlySlot);
+        if (input instanceof InputByPlayer)
+            return isHeldByPlayer((InputByPlayer) input);
         if (input instanceof InputSimple) {
             InputSimple simple = (InputSimple) input;
             return isSeen(simple.type() == EInputType.Mouse ? MOUSE : 0, simple.id(),
@@ -338,7 +343,17 @@ public final class InputPicker {
             button = Gamepad.BUTTONS + 2 * ((InputGamepadAxis) input).axis()
                     + (((InputGamepadAxis) input).direction() == InputGamepadAxis.POSITIVE ? 0 : 1);
         for (int slot = 0; slot < GamepadManager.SLOTS; ++slot) {
-            if (isSeen(firstOf(slot), button, OF_GAMEPAD))
+            if ((onlySlot == ANY_SLOT || onlySlot == slot) && isSeen(firstOf(slot), button, OF_GAMEPAD))
+                return true;
+        }
+        return false;
+    }
+
+    private boolean isHeldByPlayer(InputByPlayer input) {
+        for (int slot = 0; slot < GamepadManager.SLOTS; ++slot) {
+            Gamepad gamepad = gamepad(slot);
+            IAction own = gamepad == null ? null : input.of(gamepad.getPlayer());
+            if (own != null && isHeld(own, slot))
                 return true;
         }
         return false;

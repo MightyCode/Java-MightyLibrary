@@ -164,7 +164,7 @@ public final class InputGenCom extends BaseCommand {
         ArgumentType<String> remappable = suggest(InputGenCom::remappableNames);
         ArgumentType<String> groups = suggest(() -> {
             List<String> names = schemeNames(inputManager());
-            names.add(InputGroup.GAMEPADS.toString());
+            inputManager().registry().gamepadGroups().forEach(group -> names.add(group.toString()));
             return names;
         });
 
@@ -182,14 +182,14 @@ public final class InputGenCom extends BaseCommand {
                 // The inputs the player chooses, with the rules of a choice (engine.controls)
                 .then(literal("bind", "Give an input to an action the player can change, as they do")
                         .then(argument("action", remappable, "Name or id of an action the player can change")
-                                .then(argument("group", groups, "Name or id of a scheme, or gamepads")
+                                .then(argument("group", groups, "Name or id of a scheme, gamepads, or gamepads/0 for a player")
                                         .then(argument("number", integer(1, Integer.MAX_VALUE),
                                                 "The input to replace, from 1 (input bindings); the next number adds one")
                                                 .then(argument("input", text(), "key:X, button:SOUTH, axis:LEFT_X:NEGATIVE...")
                                                         .executes(guarded(InputGenCom::bind)))))))
                 .then(literal("unbind", "Take an input from an action the player can change")
                         .then(argument("action", remappable, "Name or id of an action the player can change")
-                                .then(argument("group", groups, "Name or id of a scheme, or gamepads")
+                                .then(argument("group", groups, "Name or id of a scheme, gamepads, or gamepads/0 for a player")
                                         .then(argument("number", integer(1, Integer.MAX_VALUE), "The input, from 1")
                                                 .executes(guarded(InputGenCom::unbind))))))
                 .then(literal("reset", "Give the actions the inputs of the game back")
@@ -422,8 +422,14 @@ public final class InputGenCom extends BaseCommand {
     }
 
     private static InputGroup findGroup(String name) {
-        if (name.equals(InputGroup.GAMEPADS.toString()))
-            return InputGroup.GAMEPADS;
+        List<InputGroup> gamepads = inputManager().registry().gamepadGroups();
+        for (InputGroup group : gamepads) {
+            if (name.equals(group.toString()))
+                return group;
+        }
+        if (name.startsWith(InputGroup.GAMEPADS.toString()))
+            throw new IllegalArgumentException("Unknown group ->" + name + "<-, the gamepads are "
+                    + gamepads.stream().map(InputGroup::toString).collect(Collectors.joining(", ")));
         return inputManager().registry().group(findScheme(name));
     }
 
@@ -623,16 +629,25 @@ public final class InputGenCom extends BaseCommand {
             for (InputScheme scheme : bindings.schemes())
                 schemes.put(scheme.toString(), entriesData(bindings.entries(scheme), names, scheme.toString(),
                         imposed(controls, one, InputGroup.of(scheme)), lines));
-            actions.put(new JSONObject().put("id", one.toString()).put("remappable", isRemappable)
-                    .put("changed", isChanged).put("sets", new JSONArray(sets)).put("schemes", schemes)
-                    .put("gamepads", entriesData(bindings.gamepads(), names, "gamepads",
-                            imposed(controls, one, InputGroup.GAMEPADS), lines))
-                    .put("others", othersData(bindings.others(), names, lines)));
+            JSONObject data = new JSONObject().put("id", one.toString()).put("remappable", isRemappable)
+                    .put("changed", isChanged).put("sets", new JSONArray(sets)).put("schemes", schemes);
+            // "gamepads" is always there, "gamepads/0" for a player who has their own
+            data.put(InputGroup.GAMEPADS.toString(), gamepadsData(controls, one, bindings, InputGroup.GAMEPADS, names, lines));
+            for (InputGroup group : bindings.groups()) {
+                if (group.player() != InputPlayers.NO_PLAYER)
+                    data.put(group.toString(), gamepadsData(controls, one, bindings, group, names, lines));
+            }
+            actions.put(data.put("others", othersData(bindings.others(), names, lines)));
             if (bindings.binding() == null)
                 lines.append(" no input");
         }
         return CommandResult.ok(lines.length() == 0 ? "No action is bound" : lines.toString(),
                 new JSONObject().put("actions", actions));
+    }
+
+    private static JSONArray gamepadsData(Controls controls, InputAction action, ActionBindings bindings,
+                                          InputGroup group, IInputNames names, StringBuilder lines) {
+        return entriesData(bindings.entries(group), names, group.toString(), imposed(controls, action, group), lines);
     }
 
     // " (remappable, changed; game:driving)", empty for an action the player cannot change without set

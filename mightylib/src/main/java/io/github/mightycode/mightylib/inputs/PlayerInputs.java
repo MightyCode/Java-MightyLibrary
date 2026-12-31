@@ -1,13 +1,20 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.inputs.inputType.ActionBindings;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
+
+import java.util.List;
+
 // The readings of a player: their schemes and their gamepad, and what is simulated for them
 final class PlayerInputs extends OwnerReader implements IPlayerInputs {
     private final int player;
+    private final InputGroup gamepadGroup;
     private final PlayerSimulation simulation = new PlayerSimulation();
 
     PlayerInputs(InputManager inputs, int player) {
         super(inputs);
         this.player = player;
+        gamepadGroup = InputGroup.gamepad(player);
     }
 
     @Override
@@ -23,6 +30,9 @@ final class PlayerInputs extends OwnerReader implements IPlayerInputs {
         GamepadManager gamepads = inputs.getGamepadManager();
         return gamepads == null ? null : gamepads.getPlayerGamepad(player);
     }
+
+    @Override
+    List<IAction> gamepadEntries(ActionBindings bindings) { return bindings.entries(gamepadGroup); }
 
     @Override
     boolean isSimulatedHeld(int action) { return simulation.isHeld(action); }

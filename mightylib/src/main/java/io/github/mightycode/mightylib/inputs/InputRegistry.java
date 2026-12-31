@@ -20,6 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 
 /**
@@ -72,6 +73,9 @@ public final class InputRegistry {
     private final Map<InputScheme, Scheme> schemes = new HashMap<>();
     private final List<InputScheme> schemeKeys = new ArrayList<>();
     private final List<InputScheme> schemeKeysView = Collections.unmodifiableList(schemeKeys);
+    // By player: those whose gamepad has a group of its own. Empty: all the gamepads share one
+    private final Map<Integer, InputGroup> gamepads = new TreeMap<>();
+    private List<InputGroup> gamepadGroups = List.of(InputGroup.GAMEPADS);
     // What the plugins say of the inputs the player may choose; the imposed ones, checked at the freeze
     private ControlRules rules = new ControlRules();
     private final Map<InputAction, ActionInputs> imposed = new HashMap<>();
@@ -127,6 +131,25 @@ public final class InputRegistry {
 
         schemes.put(scheme, new Scheme(schemeKeys.size(), player, group));
         schemeKeys.add(scheme);
+        return this;
+    }
+
+    /**
+     * Gives the gamepad of a player a group of its own, with the name the player reads ("Gamepad - Left player"): the
+     * actions keep the same defaults there, and each player their own choices.
+     * @throws IllegalArgumentException for a negative player, one already declared, or an empty label
+     */
+    public InputRegistry declareGamepad(int player, String label) {
+        if (frozen)
+            throw new IllegalStateException("The inputs are frozen: declare the gamepad of the player " + player
+                    + " in IPlugin.register (registry.inputs().gamepad)");
+        if (label == null || label.isBlank())
+            throw new IllegalArgumentException("The label of the gamepad of the player " + player + " can't be empty");
+        if (gamepads.containsKey(player))
+            throw new IllegalArgumentException("The gamepad of the player " + player + " is already declared");
+
+        gamepads.put(player, InputGroup.Labelled(player, label));
+        gamepadGroups = List.copyOf(gamepads.values());
         return this;
     }
 
@@ -194,6 +217,12 @@ public final class InputRegistry {
      * @throws IllegalStateException if the scheme is not declared
      */
     public InputGroup group(InputScheme scheme) { return element(scheme).group; }
+
+    /**
+     * The groups where the players give buttons to the actions: one by player with a gamepad group of their own, in the
+     * order of the players, else {@link InputGroup#GAMEPADS} alone. Unmodifiable.
+     */
+    public List<InputGroup> gamepadGroups() { return gamepadGroups; }
 
     // In declaration order
     Set<InputAction> declaredActions() { return Collections.unmodifiableSet(actions.keySet()); }

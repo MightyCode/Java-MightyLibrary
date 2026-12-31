@@ -49,6 +49,9 @@ final class HeldScan implements IInputSource {
     @Override
     public float gamepadGyroDelta(EGyroAxis axis) { return 0; }
 
+    @Override
+    public int gamepadPlayer() { return gamepad == null ? InputPlayers.NO_PLAYER : gamepad.getPlayer(); }
+
     // Whoever has the scheme
     @Override
     public IInputSource in(InputScheme scheme) { return this; }

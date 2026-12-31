@@ -18,10 +18,11 @@ abstract class OwnerReader extends InputReader {
         return sources[inputs.registry().index(InputScheme.KEYBOARD_MOUSE)];
     }
 
-    private final class Source implements IInputSource {
+    private final class Source extends OneGamepadSource {
         private final int scheme;
 
         private Source(int scheme) {
+            super(OwnerReader.this.inputs);
             this.scheme = scheme;
         }
 
@@ -32,40 +33,7 @@ abstract class OwnerReader extends InputReader {
         public MouseManager mouse() { return hasScheme(scheme) ? inputs.getMouseManager() : null; }
 
         @Override
-        public boolean gamepadButton(int button) {
-            Gamepad gamepad = gamepad();
-            return gamepad != null && inputs.heldGamepads().button(gamepad, button);
-        }
-
-        @Override
-        public boolean gamepadButtonPressed(int button) {
-            Gamepad gamepad = gamepad();
-            return gamepad != null && inputs.heldGamepads().pressed(gamepad, button);
-        }
-
-        @Override
-        public boolean gamepadButtonReleased(int button) {
-            Gamepad gamepad = gamepad();
-            return gamepad != null && inputs.heldGamepads().released(gamepad, button);
-        }
-
-        @Override
-        public float gamepadAxis(int axis) {
-            Gamepad gamepad = gamepad();
-            return gamepad == null ? 0 : inputs.heldGamepads().axis(gamepad, axis);
-        }
-
-        @Override
-        public float gamepadOldAxis(int axis) {
-            Gamepad gamepad = gamepad();
-            return gamepad == null ? 0 : inputs.heldGamepads().oldAxis(gamepad, axis);
-        }
-
-        @Override
-        public float gamepadGyroDelta(EGyroAxis axis) {
-            Gamepad gamepad = gamepad();
-            return gamepad == null ? 0 : gamepad.getGyroDelta(axis);
-        }
+        Gamepad gamepad() { return OwnerReader.this.gamepad(); }
 
         @Override
         public IInputSource in(InputScheme scheme) { return sources[inputs.registry().index(scheme)]; }

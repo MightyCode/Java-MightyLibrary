@@ -36,6 +36,9 @@ player is told that E is already taken:
   when you name it first. The Windows keys and the guide button of the gamepads are forbidden already, since the system
   takes them.
 
+Two players on two gamepads can each have their own buttons: see
+[Several players on one screen](local-multiplayer.md#buttons-of-their-own).
+
 An action always keeps one input at least by device where it had some: the last one cannot be cleared.
 
 ## The page
@@ -112,6 +115,7 @@ Two engines on the same folder are two runs of the game:
 
 - [Options of the player](player-options.md): the screen that holds the page, and where the choices are kept.
 - [Gamepads](gamepads.md): the names of the buttons by model of gamepad.
-- [Several players on one screen](local-multiplayer.md): each half of the keyboard has its own inputs in the page.
+- [Several players on one screen](local-multiplayer.md): each half of the keyboard has its own inputs in the page,
+  and each gamepad if you ask for it.
 - [Demo scenes](../reference/demo-scenes.md): `Inputs2D` opens the page, `Greenhouse2D` has a page for its own actions, in a
   screen of its own, and writes the inputs of the moment beside its grid.

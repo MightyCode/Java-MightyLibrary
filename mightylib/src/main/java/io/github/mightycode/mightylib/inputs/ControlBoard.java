@@ -12,7 +12,7 @@ import java.util.Set;
 /*
  * Which action has which input at a moment, and the rules of a choice. A choice is worked out on a copy: it changes
  * nothing by itself. Every scheme is on the same keyboard: they are compared together, the gamepads apart since their
- * inputs have other names.
+ * inputs have other names, and those of a player apart from those of another one (InputGroup.sharesDevices).
  *
  * The rule of a conflict is that of the action that has the input. A swap never makes another conflict: the choice is
  * refused rather than passed on from action to action.
@@ -125,8 +125,11 @@ final class ControlBoard {
         return holders;
     }
 
-    // Whatever their rules: never used at the same time, or together on this input in the defaults of the game
+    // Whatever their rules: on the gamepads of two players, never used at the same time, or together on this input in
+    // the defaults of the game
     static boolean CanBothHave(String key, ControlMember member, InputGroup group, Holder other) {
+        if (!group.sharesDevices(other.group))
+            return true;
         if (member == other.member)
             return member.isDefault(group, key) && member.isDefault(other.group, key);
         return !member.meets(other.member) || (member.isDefault(key) && other.member.isDefault(key));
@@ -264,16 +267,18 @@ final class ControlBoard {
     // By group, each key gained and the one left in exchange (null: none): that of the same place, else the first one left
     // in the group, else in another of these groups on the same devices
     private Map<InputGroup, Map<String, String>> offers(ControlMember member, Map<InputGroup, List<String>> targets) {
-        Set<String> before = new HashSet<>();
-        Set<String> after = new HashSet<>();
-        targets.forEach((group, target) -> {
-            before.addAll(keys(member, group));
-            after.addAll(target);
-        });
-
         Map<InputGroup, Map<String, String>> offers = new LinkedHashMap<>();
         Map<InputGroup, List<String>> leftByGroup = new LinkedHashMap<>();
         targets.forEach((group, target) -> {
+            // Those of the groups on the same devices
+            Set<String> before = new HashSet<>();
+            Set<String> after = new HashSet<>();
+            targets.forEach((other, others) -> {
+                if (group.sharesDevices(other)) {
+                    before.addAll(keys(member, other));
+                    after.addAll(others);
+                }
+            });
             List<String> current = keys(member, group);
             List<String> left = new ArrayList<>(current);
             left.removeAll(after);
@@ -289,7 +294,7 @@ final class ControlBoard {
             leftByGroup.put(group, left);
         });
         offers.forEach((group, gained) -> leftByGroup.forEach((other, left) -> {
-            if ((group.scheme() == null) == (other.scheme() == null))
+            if (group.sharesDevices(other))
                 OfferFirst(gained, left);
         }));
         return offers;

@@ -17,6 +17,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,7 +35,7 @@ final class ControlMember {
     final boolean remappable;
     // Those of an axis are NONE: it only takes its inputs
     final ActionBindings defaults;
-    // Its schemes, or that of the engine, then the gamepads
+    // Its schemes, or that of the engine, then the gamepads (InputRegistry.gamepadGroups)
     final List<InputGroup> groups;
     final Map<InputGroup, List<String>> changeable = new LinkedHashMap<>();
     final Map<InputGroup, List<String>> fixed = new LinkedHashMap<>();
@@ -57,13 +58,42 @@ final class ControlMember {
         name = label == null ? InputGroup.Words(action.identifier()) : label;
         sets = registry.sets(action);
         defaults = registry.defaults(action);
-        threshold = ControlInputs.ThresholdOf(defaults.gamepads());
+        List<IAction> onGamepads = new ArrayList<>(defaults.gamepads());
+        registry.gamepadGroups().forEach(group -> onGamepads.addAll(defaults.entries(group)));
+        threshold = ControlInputs.ThresholdOf(onGamepads);
         groups = groupsOf(defaults);
-        for (InputGroup group : defaults.groups()) {
-            List<String> imposed = ControlInputs.Keys(registry.imposed(action).entries(group));
+        for (InputGroup group : listedIn(defaults)) {
+            List<String> imposed = imposedKeys(group);
+            // The player has no place for those of another player the game did not declare
+            boolean isFixed = !remappable || (group.player() != InputPlayers.NO_PLAYER && !groups.contains(group));
             for (IAction entry : defaults.entries(group))
-                add(group, entry, !remappable || imposed.contains(Key(entry)));
+                add(group, entry, isFixed || imposed.contains(Key(entry)));
         }
+    }
+
+    // Those imposed on the gamepads are for each player
+    private List<String> imposedKeys(InputGroup group) {
+        ActionInputs imposed = registry.imposed(action);
+        List<String> keys = ControlInputs.Keys(imposed.entries(group));
+        if (group.player() != InputPlayers.NO_PLAYER)
+            keys.addAll(ControlInputs.Keys(imposed.entries(InputGroup.GAMEPADS)));
+        return keys;
+    }
+
+    // The groups where these inputs are read: the common ones of the gamepads in the group of each player
+    private Set<InputGroup> listedIn(ActionBindings bindings) {
+        Set<InputGroup> listed = new LinkedHashSet<>();
+        for (InputScheme scheme : bindings.schemes())
+            listed.add(InputGroup.of(scheme));
+        for (InputGroup group : registry.gamepadGroups()) {
+            if (!bindings.entries(group).isEmpty())
+                listed.add(group);
+        }
+        for (InputGroup group : bindings.groups()) {
+            if (group.player() != InputPlayers.NO_PLAYER)
+                listed.add(group);
+        }
+        return listed;
     }
 
     ControlMember(InputRegistry registry, InputAxis axis) {
@@ -91,7 +121,7 @@ final class ControlMember {
         }
         if (groups.isEmpty())
             groups.add(registry.group(InputScheme.KEYBOARD_MOUSE));
-        groups.add(InputGroup.GAMEPADS);
+        groups.addAll(registry.gamepadGroups());
         return List.copyOf(groups);
     }
 
@@ -104,12 +134,14 @@ final class ControlMember {
             addAxis(((AxisOnScheme) source).axis(), ((AxisOnScheme) source).scheme());
         } else if (source instanceof AxisGamepad) {
             int gamepadAxis = ((AxisGamepad) source).axis();
-            add(InputGroup.GAMEPADS, Bindings.stick(gamepadAxis, InputGamepadAxis.POSITIVE), true);
-            add(InputGroup.GAMEPADS, Bindings.stick(gamepadAxis, InputGamepadAxis.NEGATIVE), true);
+            for (InputGroup group : registry.gamepadGroups()) {
+                add(group, Bindings.stick(gamepadAxis, InputGamepadAxis.POSITIVE), true);
+                add(group, Bindings.stick(gamepadAxis, InputGamepadAxis.NEGATIVE), true);
+            }
         } else if (source instanceof AxisButtons) {
             for (IAction input : List.of(((AxisButtons) source).negative(), ((AxisButtons) source).positive())) {
                 ActionBindings bindings = ActionBindings.Of(Bindings.on(scheme, input));
-                for (InputGroup group : bindings.groups()) {
+                for (InputGroup group : listedIn(bindings)) {
                     for (IAction entry : bindings.entries(group))
                         add(group, entry, true);
                 }

@@ -1,8 +1,11 @@
 package io.github.mightycode.mightylibmanual;
 
+import io.github.mightycode.mightylib.inputs.Controls;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
+import io.github.mightycode.mightylib.inputs.InputGroup;
 import io.github.mightycode.mightylib.inputs.InputPlayers;
+import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.test.MightySceneTest;
@@ -26,6 +29,20 @@ class LocalMultiplayerTest {
         @Override
         public EngineConfig get() {
             return LocalMultiplayer.config().setResourcesFolder(Paths.get("target", "no-game-folder").toString());
+        }
+    }
+
+    @Test
+    void eachPlayerChoosesTheirButtons(SceneRunner runner) {
+        Controls controls = runner.engine().engine().controls();
+        InputGroup left = InputGroup.gamepad(0), right = InputGroup.gamepad(1);
+        assertEquals("Gamepad - Right player", controls.groups(LocalMultiplayer.START).get(3).label());
+        try {
+            assertTrue(controls.choose(LocalMultiplayer.START, left, 0, Bindings.button(Gamepad.BUTTON_NORTH)).isDone());
+            assertFalse(controls.isDefault(LocalMultiplayer.START, left));
+            assertTrue(controls.isDefault(LocalMultiplayer.START, right));
+        } finally {
+            controls.resetAll();
         }
     }
 

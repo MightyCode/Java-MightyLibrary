@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.inputs.ControlChange;
 import io.github.mightycode.mightylib.inputs.ControlConflict;
 import io.github.mightycode.mightylib.inputs.ControlUse;
 import io.github.mightycode.mightylib.inputs.Controls;
+import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.IInputDevice;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.IInputNames;
@@ -241,10 +242,17 @@ public final class ControlsBlock implements IOptionBlock {
         }
         if (found.isEmpty())
             found.add(controls.groups(actions.get(0)).get(0));
-        // After the schemes of every action
-        if (found.remove(InputGroup.GAMEPADS))
-            found.add(InputGroup.GAMEPADS);
-        return new ArrayList<>(found);
+        // The gamepads after the schemes of every action, in the order of their players
+        List<InputGroup> groups = new ArrayList<>();
+        for (InputGroup each : found) {
+            if (each.scheme() != null)
+                groups.add(each);
+        }
+        for (InputGroup each : inputs.registry().gamepadGroups()) {
+            if (found.contains(each))
+                groups.add(each);
+        }
+        return groups;
     }
 
     // Without input and not as the game gives it: the player emptied it
@@ -255,9 +263,19 @@ public final class ControlsBlock implements IOptionBlock {
 
     private InputGroup groupOfLastDevice(List<InputGroup> groups) {
         IInputDevice device = look.inputs().lastDevice();
-        InputGroup last = device instanceof InputScheme ? InputGroup.of((InputScheme) device) : InputGroup.GAMEPADS;
-        int index = device == null ? -1 : groups.indexOf(last);
-        return groups.get(Math.max(0, index));
+        if (device instanceof InputScheme)
+            return groups.get(Math.max(0, groups.indexOf(InputGroup.of((InputScheme) device))));
+        if (!(device instanceof Gamepad))
+            return groups.get(0);
+        // That of its player, else the first of the gamepads
+        InputGroup last = groups.get(0);
+        for (InputGroup each : groups) {
+            if (each.scheme() == null && each.player() == ((Gamepad) device).getPlayer())
+                return each;
+            if (each.scheme() == null && last.scheme() != null)
+                last = each;
+        }
+        return last;
     }
 
     // Every input is shown, and one to change at least

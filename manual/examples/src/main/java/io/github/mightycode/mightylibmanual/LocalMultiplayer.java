@@ -67,8 +67,27 @@ public final class LocalMultiplayer {
     }
     // @end
 
+    // @start region=own-buttons
+    static final class ControlsPage implements IPlugin {
+        @Override
+        public String namespace() {
+            return "paddles_options";
+        }
+
+        @Override
+        public void register(EngineRegistry registry) {
+            registry.inputs()
+                    .gamepad(0, "Gamepad - Left player")
+                    .gamepad(1, "Gamepad - Right player")
+                    .remappable(UP, "Up")
+                    .remappable(DOWN, "Down")
+                    .remappable(START, "Start");
+        }
+    }
+    // @end
+
     static EngineConfig config() {
-        return new EngineConfig().addPlugin(new Controls());
+        return new EngineConfig().addPlugin(new Controls()).addPlugin(new ControlsPage());
     }
 
     // @start region=paddle
