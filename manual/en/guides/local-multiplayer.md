@@ -26,6 +26,20 @@ There is no `player2_up`: a copy of the actions for each player would have to be
 
 Read an action either with a player or without, not both: the memory of the presses is kept apart for each of them.
 
+## Buttons of their own
+
+When the players may [change the controls](player-controls.md), each half of the keyboard already has its own keys in the
+page. The gamepads share one choice, unless you give one to each player:
+
+[[example:LocalMultiplayer#own-buttons]]
+
+[[api:InputsSection#gamepad(int,String)|gamepad]] takes a player and the name the page shows. The buttons are still
+declared once, in the actions: they are the defaults of everyone. A button changed by the left player stays the same for
+the right one, and both may use the same button for two different actions, since they never hold the same pad. The choice
+follows the player, not the pad: it is there again with another gamepad.
+
+In your code, [[api:InputGroup#gamepad(int)|InputGroup.gamepad(0)]] names the buttons of the first player.
+
 ## Press a button to join
 
 At first every gamepad has a player and every scheme its first one. A screen where players join frees them all, so that
