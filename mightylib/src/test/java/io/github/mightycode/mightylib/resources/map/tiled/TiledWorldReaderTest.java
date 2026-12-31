@@ -8,8 +8,13 @@ import io.github.mightycode.mightylib.resources.map.MapWorldLoader;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -63,6 +68,29 @@ class TiledWorldReaderTest {
         assertTrue(problems.get(0).message().contains("castle.world"), problems.toString());
         assertTrue(problems.get(1).message().contains("invalid regexp"), problems.toString());
         assertTrue(problems.get(2).message().contains("fewer than two groups"), problems.toString());
+    }
+
+    // Its nested repetitions, with a group read again, try every way to cut the name: hours on this one
+    @Test
+    @Timeout(20)
+    void aRegexpThatWouldNeverEndIsLeftOut(@TempDir Path folder) throws IOException {
+        Files.writeString(Files.createDirectories(folder.resolve("textures")).resolve("textures.json"), "{}");
+        Path world = Files.createDirectories(folder.resolve("world"));
+        Files.writeString(world.resolve("a".repeat(60) + ".tmj"), "{}");
+        Files.writeString(world.resolve("region-2-3.tmj"), "{}");
+        Files.writeString(world.resolve("slow.world"), "{\"type\": \"world\", \"patterns\": ["
+                + "{\"regexp\": \"((a+)+)+(\\\\d)\\\\1\", \"multiplierX\": 10, \"multiplierY\": 10},"
+                + "{\"regexp\": \"region-(\\\\d+)-(\\\\d+)\\\\.tmj\", \"multiplierX\": 10, \"multiplierY\": 10}]}");
+        MapWorldLoader loader = new MapWorldLoader();
+        MapWorld slow = new TiledTestResources(folder, List.of(loader), new TiledMapReader(), new TiledWorldReader())
+                .resources.getResource(MapWorld.class, "slow");
+
+        List<LogEntry> problems = TiledTestResources.problemsOf(() -> loader.initWithFile(slow));
+        List<MapWorld.Placement> placements = slow.placements();
+        assertEquals(1, problems.size(), problems.toString());
+        assertTrue(problems.get(0).message().contains("takes too long"), problems.toString());
+        assertEquals(1, placements.size(), "the other patterns are read");
+        assertEquals("region-2-3 world/region-2-3.tmj 20 30 10 10", describe(placements.get(0)));
     }
 
     @Test
