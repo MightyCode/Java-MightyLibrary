@@ -27,7 +27,8 @@ import java.util.function.Consumer;
  * next runs. A choice that takes the input of another action follows the rule of that one ({@link EConflictRule}); an
  * action keeps at least one input in each group where the game gives it one. It works without window. Main thread.
  *
- * <p>The inputs are listed by group, the schemes of the keyboard and the gamepads ({@link InputGroup}):
+ * <p>The inputs are listed by group, the schemes of the keyboard and the gamepads ({@link InputGroup}), together or by
+ * player:
  * <pre>{@code
  * ControlChange change = controls.choose(JUMP, InputGroup.GAMEPADS, 0, button(Gamepad.BUTTON_WEST));
  * help.setText(change.message(inputs));
@@ -154,7 +155,8 @@ public final class Controls {
 
     /**
      * Where the player gives inputs to the action: the schemes of its defaults ({@link InputScheme#KEYBOARD_MOUSE} when it
-     * has none), then the gamepads, with or without a default there. With the labels of the schemes; unmodifiable.
+     * has none), then the gamepads, or that of each player with a group of their own, with or without a default there.
+     * With the labels the plugins gave; unmodifiable.
      * @throws IllegalStateException if the action is not declared
      */
     public List<InputGroup> groups(InputAction action) { return member(action).groups; }
@@ -431,11 +433,16 @@ public final class Controls {
         ControlBoard board = board();
         List<ControlConflict> found = new ArrayList<>();
         for (String key : board.changedKeys()) {
-            List<ControlUse> uses = new ArrayList<>();
-            for (ControlBoard.Holder holder : board.conflicting(key))
-                uses.add(new ControlUse(holder.member, holder.group, holder.member.entry(holder.group, key)));
-            if (!uses.isEmpty())
-                found.add(new ControlConflict(Bindings.parse(key), uses));
+            // The gamepads of two players are two conflicts
+            Map<Integer, List<ControlUse>> uses = new LinkedHashMap<>();
+            for (ControlBoard.Holder holder : board.conflicting(key)) {
+                int player = registry.gamepadGroups().contains(holder.group) ? holder.group.player()
+                        : InputPlayers.NO_PLAYER;
+                uses.computeIfAbsent(player, each -> new ArrayList<>())
+                        .add(new ControlUse(holder.member, holder.group, holder.member.entry(holder.group, key)));
+            }
+            for (List<ControlUse> each : uses.values())
+                found.add(new ControlConflict(Bindings.parse(key), each));
         }
         conflictsVersion = options.version();
         conflicts = List.copyOf(found);

@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.inputs.inputType;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.IInputDevice;
 import io.github.mightycode.mightylib.inputs.InputGroup;
+import io.github.mightycode.mightylib.inputs.InputPlayers;
 import io.github.mightycode.mightylib.inputs.InputScheme;
 
 import java.util.ArrayList;
@@ -11,6 +12,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * What a binding is made of: the inputs that start the action, listed by device in the order of their declaration.
@@ -26,6 +30,8 @@ public final class ActionBindings {
     private final Map<InputScheme, List<IAction>> schemes = new LinkedHashMap<>();
     private final List<InputScheme> schemeKeys;
     private final List<IAction> gamepads;
+    // By player, those who have their own in place of the common ones; an empty list for one without any
+    private final Map<Integer, List<IAction>> players;
     private final List<IAction> others;
 
     // The groups that have an entry, the gamepads last
@@ -36,6 +42,7 @@ public final class ActionBindings {
     private ActionBindings() {
         schemeKeys = List.of();
         gamepads = List.of();
+        players = Map.of();
         others = List.of();
         groups = List.of();
         binding = null;
@@ -43,48 +50,90 @@ public final class ActionBindings {
 
     private ActionBindings(IAction binding) {
         this.binding = binding;
-        List<IAction> gamepadEntries = new ArrayList<>();
+        // An entry, or several by player
+        List<IAction> gamepadInputs = new ArrayList<>();
         List<IAction> otherEntries = new ArrayList<>();
-        add(binding, InputScheme.KEYBOARD_MOUSE, gamepadEntries, otherEntries);
+        add(binding, InputScheme.KEYBOARD_MOUSE, gamepadInputs, otherEntries);
 
         schemes.replaceAll((scheme, entries) -> Collections.unmodifiableList(entries));
         schemeKeys = List.copyOf(schemes.keySet());
-        gamepads = Collections.unmodifiableList(gamepadEntries);
+        gamepads = entriesOf(InputPlayers.NO_PLAYER, gamepadInputs);
+        Set<Integer> withOwn = new TreeSet<>();
+        for (IAction input : gamepadInputs) {
+            if (input instanceof InputByPlayer)
+                withOwn.addAll(((InputByPlayer) input).players().keySet());
+        }
+        Map<Integer, List<IAction>> ofPlayers = new TreeMap<>();
+        for (int player : withOwn)
+            ofPlayers.put(player, entriesOf(player, gamepadInputs));
+        players = Collections.unmodifiableMap(ofPlayers);
         others = Collections.unmodifiableList(otherEntries);
-        groups = groupsOf(schemeKeys, gamepads);
+        groups = groupsOf(schemeKeys, gamepads, players);
+    }
+
+    // What the gamepad of this player reads
+    private static List<IAction> entriesOf(int player, List<IAction> gamepadInputs) {
+        List<IAction> entries = new ArrayList<>();
+        for (IAction input : gamepadInputs) {
+            if (!(input instanceof InputByPlayer)) {
+                entries.add(input);
+                continue;
+            }
+            IAction own = ((InputByPlayer) input).of(player);
+            if (own != null)
+                entries.addAll(Of(own).gamepads);
+        }
+        return Collections.unmodifiableList(entries);
     }
 
     // Of lists already checked, unmodifiable and not empty for the schemes
-    private ActionBindings(Map<InputScheme, List<IAction>> schemes, List<IAction> gamepads, List<IAction> others) {
+    private ActionBindings(Map<InputScheme, List<IAction>> schemes, List<IAction> gamepads,
+                           Map<Integer, List<IAction>> players, List<IAction> others) {
         this.schemes.putAll(schemes);
         schemeKeys = List.copyOf(schemes.keySet());
         this.gamepads = gamepads;
+        this.players = players;
         this.others = others;
-        groups = groupsOf(schemeKeys, gamepads);
-        binding = bindingOf(schemes, gamepads, others);
+        groups = groupsOf(schemeKeys, gamepads, players);
+        binding = bindingOf(schemes, gamepads, players, others);
     }
 
-    private static List<InputGroup> groupsOf(List<InputScheme> schemes, List<IAction> gamepads) {
+    private static List<InputGroup> groupsOf(List<InputScheme> schemes, List<IAction> gamepads,
+                                              Map<Integer, List<IAction>> players) {
         List<InputGroup> groups = new ArrayList<>();
         for (InputScheme scheme : schemes)
             groups.add(InputGroup.of(scheme));
         if (!gamepads.isEmpty())
             groups.add(InputGroup.GAMEPADS);
+        players.forEach((player, entries) -> {
+            if (!entries.isEmpty())
+                groups.add(InputGroup.gamepad(player));
+        });
         return List.copyOf(groups);
     }
 
     // The schemes, the gamepads, then the others, which keep their own scheme
     private static IAction bindingOf(Map<InputScheme, List<IAction>> schemes, List<IAction> gamepads,
-                                     List<IAction> others) {
+                                     Map<Integer, List<IAction>> players, List<IAction> others) {
         List<IAction> all = new ArrayList<>();
         for (Map.Entry<InputScheme, List<IAction>> scheme : schemes.entrySet()) {
             boolean ofEngine = scheme.getKey().equals(InputScheme.KEYBOARD_MOUSE);
             for (IAction entry : scheme.getValue())
                 all.add(ofEngine ? entry : new InputOnScheme(scheme.getKey(), entry));
         }
-        all.addAll(gamepads);
+        if (players.isEmpty()) {
+            all.addAll(gamepads);
+        } else {
+            Map<Integer, IAction> ofPlayers = new TreeMap<>();
+            players.forEach((player, entries) -> ofPlayers.put(player, anyOf(entries)));
+            all.add(new InputByPlayer(anyOf(gamepads), ofPlayers));
+        }
         all.addAll(others);
+        return anyOf(all);
+    }
 
+    // Null without any
+    private static IAction anyOf(List<IAction> all) {
         IAction result = null;
         for (IAction entry : all)
             result = result == null ? entry : new InputOr(result, entry);
@@ -96,18 +145,20 @@ public final class ActionBindings {
         return new ActionBindings(Objects.requireNonNull(binding, "binding"));
     }
 
-    private void add(IAction input, InputScheme scheme, List<IAction> gamepadEntries, List<IAction> otherEntries) {
+    private void add(IAction input, InputScheme scheme, List<IAction> gamepadInputs, List<IAction> otherEntries) {
         if (input instanceof ActionInput) {
-            add(((ActionInput) input).actionInput(), scheme, gamepadEntries, otherEntries);
+            add(((ActionInput) input).actionInput(), scheme, gamepadInputs, otherEntries);
         } else if (input instanceof InputOnScheme) {
-            add(((InputOnScheme) input).input(), ((InputOnScheme) input).scheme(), gamepadEntries, otherEntries);
+            add(((InputOnScheme) input).input(), ((InputOnScheme) input).scheme(), gamepadInputs, otherEntries);
         } else if (input instanceof InputOr) {
-            add(((InputOr) input).first(), scheme, gamepadEntries, otherEntries);
-            add(((InputOr) input).second(), scheme, gamepadEntries, otherEntries);
+            add(((InputOr) input).first(), scheme, gamepadInputs, otherEntries);
+            add(((InputOr) input).second(), scheme, gamepadInputs, otherEntries);
+        } else if (input instanceof InputByPlayer) {
+            gamepadInputs.add(input);
         } else {
             Group group = groupOf(input, scheme);
             if (group == Group.GAMEPADS)
-                gamepadEntries.add(withoutScheme(input));
+                gamepadInputs.add(withoutScheme(input));
             else if (group.scheme != null)
                 schemes.computeIfAbsent(group.scheme, key -> new ArrayList<>()).add(withoutScheme(input));
             else
@@ -160,6 +211,12 @@ public final class ActionBindings {
         return Group.OTHER;
     }
 
+    // Buttons and axes alone, the same whoever has the gamepad
+    static boolean AreOfGamepads(IAction input) {
+        ActionBindings bindings = Of(input);
+        return bindings.schemes.isEmpty() && bindings.players.isEmpty() && bindings.others.isEmpty();
+    }
+
     // Not an entry of the others: its inputs are described, and of the same devices
     static boolean IsOfOneGroup(IAction entry) {
         return groupOf(entry, InputScheme.KEYBOARD_MOUSE) != Group.OTHER;
@@ -189,7 +246,8 @@ public final class ActionBindings {
 
     /**
      * These entries with others in a group, in this order; empty to have none there. A group that had none comes after
-     * the other schemes. The same object when nothing changes.
+     * the other schemes. The gamepad of a player ({@link InputGroup#gamepad}) no longer follows the common entries of the
+     * gamepads, the other players still do. The same object when nothing changes.
      * @throws IllegalArgumentException for an entry the group does not accept ({@link InputGroup#accepts})
      */
     public ActionBindings with(InputGroup group, List<IAction> entries) {
@@ -199,24 +257,34 @@ public final class ActionBindings {
                 throw new IllegalArgumentException("The input " + describe(entry) + " is not one of the group " + group);
             listed.add(withoutScheme(entry));
         }
-        if (areSame(entries(group), listed))
+        boolean isOfPlayer = group.player() != InputPlayers.NO_PLAYER;
+        // The same as the common ones are still those of the player alone from now on
+        if (areSame(entries(group), listed) && (!isOfPlayer || players.containsKey(group.player())))
             return this;
 
         List<IAction> unmodifiable = Collections.unmodifiableList(listed);
+        if (isOfPlayer) {
+            Map<Integer, List<IAction>> ofPlayers = new TreeMap<>(players);
+            ofPlayers.put(group.player(), unmodifiable);
+            return orNone(schemes, gamepads, Collections.unmodifiableMap(ofPlayers));
+        }
         if (group.scheme() == null)
-            return orNone(schemes, unmodifiable);
+            return orNone(schemes, unmodifiable, players);
 
         Map<InputScheme, List<IAction>> changed = new LinkedHashMap<>(schemes);
         if (listed.isEmpty())
             changed.remove(group.scheme());
         else
             changed.put(group.scheme(), unmodifiable);
-        return orNone(changed, gamepads);
+        return orNone(changed, gamepads, players);
     }
 
-    private ActionBindings orNone(Map<InputScheme, List<IAction>> newSchemes, List<IAction> newGamepads) {
-        return newSchemes.isEmpty() && newGamepads.isEmpty() && others.isEmpty() ? NONE
-                : new ActionBindings(newSchemes, newGamepads, others);
+    private ActionBindings orNone(Map<InputScheme, List<IAction>> newSchemes, List<IAction> newGamepads,
+                                  Map<Integer, List<IAction>> newPlayers) {
+        boolean isEmpty = newSchemes.isEmpty() && newGamepads.isEmpty() && others.isEmpty();
+        for (List<IAction> entries : newPlayers.values())
+            isEmpty &= entries.isEmpty();
+        return isEmpty ? NONE : new ActionBindings(newSchemes, newGamepads, newPlayers, others);
     }
 
     private static String describe(IAction entry) {
@@ -245,28 +313,33 @@ public final class ActionBindings {
     public IAction binding() { return binding; }
 
     /**
-     * The groups that have an entry: the schemes in the order they appear in the binding, then the gamepads;
-     * unmodifiable.
+     * The groups that have an entry: the schemes in the order they appear in the binding, then the gamepads,
+     * and each player who has their own entries; unmodifiable.
      */
     public List<InputGroup> groups() { return groups; }
 
-    /** The entries of a group; empty if the action has none there. Unmodifiable. */
+    /**
+     * The entries of a group; empty if the action has none there. For the gamepad of a player, those it reads: the common
+     * ones of the gamepads when the player has not their own. Unmodifiable.
+     */
     public List<IAction> entries(InputGroup group) {
-        return group.scheme() == null ? gamepads : entries(group.scheme());
+        return group.scheme() == null ? gamepads(group.player()) : entries(group.scheme());
     }
+
+    private List<IAction> gamepads(int player) { return players.getOrDefault(player, gamepads); }
 
     /** The schemes that have an entry, in the order they appear in the binding; unmodifiable. */
     public List<InputScheme> schemes() { return schemeKeys; }
 
     /**
-     * The entries of a scheme, or those of the gamepads for any {@link Gamepad} (they share theirs); empty if the
-     * action has none there. Unmodifiable.
+     * The entries of a scheme, or those of a {@link Gamepad}: of the player who has it now when they have their own, else
+     * the common ones; empty if the action has none there. Unmodifiable.
      * @throws IllegalArgumentException for a device that is neither a scheme nor a gamepad
      */
     public List<IAction> entries(IInputDevice device) {
         Objects.requireNonNull(device, "device");
         if (device instanceof Gamepad)
-            return gamepads;
+            return gamepads(((Gamepad) device).getPlayer());
         if (!(device instanceof InputScheme))
             throw new IllegalArgumentException("A device is an InputScheme or a Gamepad, not a "
                     + device.getClass().getName());
@@ -275,7 +348,7 @@ public final class ActionBindings {
         return entries == null ? List.of() : entries;
     }
 
-    /** The entries of the gamepads, the same for each of them; unmodifiable. */
+    /** The common entries of the gamepads, for each player who has not their own; unmodifiable. */
     public List<IAction> gamepads() { return gamepads; }
 
     /**

@@ -165,6 +165,27 @@ public final class InputsSection {
         return this;
     }
 
+    /**
+     * Gives the gamepad of a player their own inputs, with the name the player reads ("Gamepad - Left player"): the
+     * buttons of the actions are declared once, the same for all, then each player given here changes theirs without
+     * changing those of the others. The gamepads of nobody and of another player keep the defaults. The last plugin gives
+     * the label.
+     * <pre>{@code
+     * registry.inputs().gamepad(0, "Gamepad - Left player").gamepad(1, "Gamepad - Right player");
+     * }</pre>
+     * Without any call, the gamepads share one choice ({@code InputGroup.GAMEPADS}).
+     * @param player from 0, the one who has the gamepad ({@link InputPlayers#playerOf})
+     * @throws IllegalArgumentException for a negative player or an empty label
+     */
+    public InputsSection gamepad(int player, String label) {
+        registrations.checkOpen();
+        checkPlayer(player);
+        if (label == null || label.isBlank())
+            throw new IllegalArgumentException("The label of the gamepad of the player " + player + " can't be empty");
+        registrations.gamepadLabels.put(player, label);
+        return this;
+    }
+
     // ---- The inputs the player chooses ----
 
     private void checkRegistered(InputAction action) {

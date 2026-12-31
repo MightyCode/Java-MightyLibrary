@@ -4,7 +4,9 @@ import io.github.mightycode.mightylib.inputs.inputType.Bindings;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * What a choice of the player did, or would do ({@link Controls#check}): done or why not, and the other actions it
@@ -92,7 +94,8 @@ public final class ControlChange {
         if (others.isEmpty())
             return own(names);
 
-        List<String> parts = new ArrayList<>(others.size());
+        // The gamepads of two players may say the same
+        Set<String> parts = new LinkedHashSet<>();
         for (int i = 0; i < others.size(); ++i)
             parts.add(ofOther(i, names));
         return String.join("; ", parts);

@@ -85,9 +85,14 @@ class InputGenComTest {
     private Commands commands;
 
     @BeforeEach
-    void setUp() {
-        engine = HeadlessEngineTestAccess.start(new EngineConfig().setLogLevel(ELogLevel.ERROR)
-                .setPlayerDataFolder(resources.resolve("player").toString()).addPlugin(GAME), resources, false);
+    void setUp() { start(GAME); }
+
+    private void start(IPlugin... plugins) {
+        EngineConfig config = new EngineConfig().setLogLevel(ELogLevel.ERROR)
+                .setPlayerDataFolder(resources.resolve("player").toString());
+        for (IPlugin plugin : plugins)
+            config.addPlugin(plugin);
+        engine = HeadlessEngineTestAccess.start(config, resources, false);
         assertNotNull(engine);
         scope = Views.enter(engine);
         commands = new Commands(ECommandLevel.DEV, ECommandLevel.DEV);
@@ -191,6 +196,30 @@ class InputGenComTest {
         assertEquals("L", engine.inputs().text(JUMP));
         assertEquals("J", engine.inputs().text(STRIKE));
         assertEquals("UNCHANGED", run("input bind jump keyboard_mouse 1 key:L").getData().getString("status"));
+    }
+
+    // A game that gives the gamepad of each player a group of its own
+    @Test
+    void anInputIsThatOfThePlayerOfAGamepad() {
+        tearDown();
+        start(GAME, new IPlugin() {
+            @Override
+            public String namespace() { return "duel"; }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.inputs().gamepad(0, "Left player").gamepad(1, "Right player");
+            }
+        });
+        assertEquals("gamepads/1", run("input bind jump gamepads/1 1 button:WEST").getData().getString("group"));
+        CommandResult result = run("input bindings jump");
+        assertTrue(result.getMessage().endsWith("[gamepads] button:NORTH (Y) [gamepads/1] button:WEST (X)"),
+                result.getMessage());
+        JSONObject jump = result.getData().getJSONArray("actions").getJSONObject(0);
+        assertEquals("button:WEST", jump.getJSONArray("gamepads/1").getJSONObject(0).getString("input"));
+        assertFalse(jump.has("gamepads/0"));
+        fails("input bind jump gamepads 1 button:WEST", "gamepads/0, gamepads/1");
+        fails("input bind jump gamepads/2 1 button:WEST", "gamepads/0, gamepads/1");
     }
 
     // The number after the last one adds an input, that unbind takes back

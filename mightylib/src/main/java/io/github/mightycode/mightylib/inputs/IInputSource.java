@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.inputs;
 
+import java.util.List;
+
 /**
  * What a binding (IAction, IAxis) reads: the devices of who reads the action. A device that is not read answers like an
  * absent one, never pressed: a binding written by a game has nothing to know about who reads it.
@@ -42,6 +44,15 @@ public interface IInputSource {
      * farthest from 0.
      */
     float gamepadGyroDelta(EGyroAxis axis);
+
+    /**
+     * The gamepads that are read, each one alone in its source: for a binding that depends on the player of the gamepad.
+     * This source itself when it reads one at most.
+     */
+    default List<IInputSource> gamepads() { return List.of(this); }
+
+    /** The player of the gamepad that is read, {@link InputPlayers#NO_PLAYER} for nobody and for several. */
+    default int gamepadPlayer() { return InputPlayers.NO_PLAYER; }
 
     /**
      * The same devices with another current scheme, which says whether the keyboard and the mouse are read (the

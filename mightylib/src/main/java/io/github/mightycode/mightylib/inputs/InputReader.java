@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.inputs.inputType.InputAnd;
+import io.github.mightycode.mightylib.inputs.inputType.InputByPlayer;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
 import io.github.mightycode.mightylib.inputs.inputType.InputOnScheme;
@@ -186,6 +187,7 @@ abstract class InputReader implements IInputs {
     private IInputDevice namedDevice;
     private Gamepad namedGamepad;
     private int namedConnection;
+    private int namedPlayer = InputPlayers.NO_PLAYER;
     private int namedBindings;
     private int namedLayout;
 
@@ -218,13 +220,19 @@ abstract class InputReader implements IInputs {
                 text = firstText(bindings.entries(schemes.get(scheme)), names);
         }
         if (text.isEmpty())
-            text = firstText(bindings.gamepads(), names);
+            text = firstText(gamepadEntries(bindings), names);
         List<IAction> others = bindings.others();
         for (int i = 0; text.isEmpty() && i < others.size(); ++i) {
             if (canRead(others.get(i), null))
                 text = others.get(i).text(names);
         }
         return text;
+    }
+
+    // Those read here, with or without gamepad now
+    List<IAction> gamepadEntries(ActionBindings bindings) {
+        Gamepad gamepad = gamepad();
+        return gamepad == null ? bindings.gamepads() : bindings.entries(gamepad);
     }
 
     // Those of the devices read here
@@ -241,7 +249,7 @@ abstract class InputReader implements IInputs {
             return canRead(((InputAnd) input).first(), scheme) && canRead(((InputAnd) input).second(), scheme);
         if (input instanceof InputOr)
             return canRead(((InputOr) input).first(), scheme) && canRead(((InputOr) input).second(), scheme);
-        if (input instanceof InputGamepadButton || input instanceof InputGamepadAxis)
+        if (input instanceof InputGamepadButton || input instanceof InputGamepadAxis || input instanceof InputByPlayer)
             return true;
         if (input instanceof InputSimple) {
             EInputType type = ((InputSimple) input).type();
@@ -310,13 +318,16 @@ abstract class InputReader implements IInputs {
         IInputDevice device = lastDevice();
         Gamepad gamepad = gamepad();
         int connection = gamepad == null ? 0 : gamepad.connections();
+        // Another player may have other buttons
+        int player = gamepad == null ? InputPlayers.NO_PLAYER : gamepad.getPlayer();
         KeyboardManager keyboard = inputs.getKeyboardManager();
         int layout = keyboard == null ? 0 : keyboard.layoutVersion();
         boolean changed = device != namedDevice || gamepad != namedGamepad || connection != namedConnection
-                || inputs.bindingsVersion() != namedBindings || layout != namedLayout;
+                || player != namedPlayer || inputs.bindingsVersion() != namedBindings || layout != namedLayout;
         namedDevice = device;
         namedGamepad = gamepad;
         namedConnection = connection;
+        namedPlayer = player;
         namedBindings = inputs.bindingsVersion();
         namedLayout = layout;
 

@@ -57,6 +57,8 @@ public final class Registrations {
     final Entries<Identifier, BaseCommand> commands = new Entries<>("Command", Identifier::toString);
     final Entries<Identifier, InputsSection.Input> inputs = new Entries<>("Input", Identifier::toString);
     final Entries<InputScheme, InputsSection.Scheme> inputSchemes = new Entries<>("Input scheme", InputScheme::toString);
+    // The label of the gamepad of each player who has a group of their own
+    final Map<Integer, String> gamepadLabels = new LinkedHashMap<>();
     // The sets, the inputs the player may change and how: apart from the bindings, which a plugin replaces
     final ControlRules controlRules = new ControlRules();
     final Entries<Identifier, ScenesSection.SceneEntry> scenes = new Entries<>("Scene", Identifier::toString);
@@ -130,6 +132,7 @@ public final class Registrations {
             else
                 inputRegistry.declareAxis(input.axis, input.axisBinding);
         }
+        gamepadLabels.forEach(inputRegistry::declareGamepad);
         inputSchemes.toMap().forEach((scheme, declared) -> {
             if (declared.label == null)
                 inputRegistry.declareScheme(scheme, declared.player);

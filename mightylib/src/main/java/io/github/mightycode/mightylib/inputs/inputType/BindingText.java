@@ -104,6 +104,9 @@ final class BindingText {
         if (input instanceof InputOnScheme)
             throw new IllegalArgumentException("The scheme " + ((InputOnScheme) input).scheme()
                     + " is not written in the text of an entry: write the input it is around");
+        if (input instanceof InputByPlayer)
+            throw new IllegalArgumentException("The players are not written in the text of an entry: write the inputs of"
+                    + " each of them (ActionBindings)");
         throw new IllegalArgumentException("An input of the game has no text: "
                 + (input == null ? "null" : input.getClass().getName()));
     }

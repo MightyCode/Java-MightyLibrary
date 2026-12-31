@@ -17,7 +17,8 @@ import java.util.TreeSet;
 /**
  * The type of the options that keep the inputs a player chose for an action, one option by action the plugins open
  * ({@code registry.inputs().remappable}). In a file: the inputs ({@link Bindings#format}) by scheme and for the gamepads,
- * {@code {"game:left": ["key:SPACE"], "gamepads": ["button:SOUTH"]}}, positions that suit any keyboard and any gamepad.
+ * {@code {"game:left": ["key:SPACE"], "gamepads": ["button:SOUTH"]}} ({@code "gamepads/0"} for that of the player 0
+ * alone), positions that suit any keyboard and any gamepad.
  */
 public final class ControlType implements OptionType<ActionInputs> {
     private static final ControlType INSTANCE = new ControlType();
@@ -64,13 +65,14 @@ public final class ControlType implements OptionType<ActionInputs> {
 
     // A scheme no plugin declares (a mod taken out) is kept for its return, and changes nothing
     private static InputGroup readGroup(String name) {
-        if (name.equals(InputGroup.GAMEPADS.toString()))
-            return InputGroup.GAMEPADS;
+        InputGroup gamepads = InputGroup.ParseGamepads(name);
+        if (gamepads != null)
+            return gamepads;
         try {
             return InputGroup.of(InputScheme.of(name));
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("unknown group ->" + name + "<-, use " + InputGroup.GAMEPADS
-                    + " or the identifier of a scheme", e);
+            throw new IllegalArgumentException("unknown group ->" + name + "<-, use " + InputGroup.GAMEPADS + ", "
+                    + InputGroup.gamepad(0) + "... or the identifier of a scheme", e);
         }
     }
 
