@@ -138,11 +138,11 @@ final class ArcadeLine {
     // Keeps the bodies rayCast may meet: not the set of the excluded one (null for none), nor those the line starts in
     // (a box is never entered again)
     void keepMet(ArcadeBody excluded) {
-        ArcadeBody excludedSet = excluded == null ? null : setOf(excluded);
+        ArcadeBody excludedSolid = excluded == null ? null : excluded.wholeSolid();
         int kept = 0;
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody body = bodies.get(i);
-            if (!body.oneWay && setOf(body) != excludedSet && !holds(body, startX, startY) && passesNear(body))
+            if (!body.oneWay && body.wholeSolid() != excludedSolid && !holds(body, startX, startY) && passesNear(body))
                 bodies.set(kept++, body);
         }
         truncate(kept);
@@ -151,11 +151,6 @@ final class ArcadeLine {
     private void truncate(int count) {
         for (int i = bodies.size() - 1; i >= count; --i)
             bodies.remove(i);
-    }
-
-    // The solid a part belongs to, the body itself otherwise (an actor attached is carried, not a part)
-    private static ArcadeBody setOf(ArcadeBody body) {
-        return body.role() == EArcadeRole.KINEMATIC && body.attachedTo != null ? body.attachedTo : body;
     }
 
     // Whether the line may go through the body: false when the body is all on one side of it. The pixels of the line are

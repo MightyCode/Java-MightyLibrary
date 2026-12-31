@@ -143,6 +143,10 @@ public final class ArcadeBody {
     int hashRow1;
     int queryMark;
 
+    // Zones of the world whose content lists this body, mark of the comparisons of ArcadeZones
+    int zoneCount;
+    int zoneMark;
+
     ArcadeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width, float height) {
         this.world = world;
         this.role = role;
@@ -803,6 +807,11 @@ public final class ArcadeBody {
     /** The kinematic solid this body is attached to, {@code null} for none. */
     public ArcadeBody attachedTo() {
         return attachedTo;
+    }
+
+    // The solid a part belongs to, the body itself otherwise (an actor attached is carried, not a part)
+    ArcadeBody wholeSolid() {
+        return role == EArcadeRole.KINEMATIC && attachedTo != null ? attachedTo : this;
     }
 
     /** Object of the game attached to this body (its entity), {@code null} by default. */

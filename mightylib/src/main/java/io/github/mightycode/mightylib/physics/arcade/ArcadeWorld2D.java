@@ -103,12 +103,15 @@ public final class ArcadeWorld2D {
     private final TweakGroup tweaks;
     private final Vector2Tweak gravity;
     private IArcadeGrid grid;
-    // Those that were in the world, there or not: their pixels and their categories no longer change their meaning
+    // The bodies that were in the world, there or not, and the zones created: their pixels and their categories no
+    // longer change their meaning
     private int createdBodies;
+    private int createdZones;
     private IArcadeListener listener;
     // Replaced, never changed in place: one added or removed while they are called is taken at the next step
     private IArcadeStepListener[] stepListeners = NO_STEP_LISTENERS;
     private final ArcadeEvents events;
+    private final ArcadeZones zones = new ArcadeZones();
     private boolean stepping;
     private long stepCount;
 
@@ -237,13 +240,14 @@ public final class ArcadeWorld2D {
     /**
      * Sets the physics pixels in one unit of the game (16 for a game that counts in tiles of 16 pixels); a new world
      * takes the one of the project (EngineConfig.setPixelsPerUnit), 1 without engine.
-     * @throws IllegalStateException once a body was created (its pixels were computed with the previous value)
+     * @throws IllegalStateException once a body or a zone was created (its pixels were computed with the previous
+     *                               value)
      */
     public ArcadeWorld2D setPixelsPerUnit(float pixelsPerUnit) {
         if (!(pixelsPerUnit > 0) || Float.isInfinite(pixelsPerUnit))
             throw new IllegalArgumentException("Pixels per unit must be more than 0, got " + pixelsPerUnit);
-        if (createdBodies > 0)
-            throw new IllegalStateException("Pixels per unit set after the creation of a body");
+        if (createdBodies > 0 || createdZones > 0)
+            throw new IllegalStateException("Pixels per unit set after the creation of a body or a zone");
 
         this.pixelsPerUnit = pixelsPerUnit;
         return this;
@@ -279,11 +283,11 @@ public final class ArcadeWorld2D {
 
     /**
      * Sets the named categories of collision (a world made without engine).
-     * @throws IllegalStateException once a body was created (its bits would change their names)
+     * @throws IllegalStateException once a body or a zone was created (its bits would change their names)
      */
     public ArcadeWorld2D setCollisionCategories(CollisionCategories collisionCategories) {
-        if (createdBodies > 0)
-            throw new IllegalStateException("Collision categories set after the creation of a body");
+        if (createdBodies > 0 || createdZones > 0)
+            throw new IllegalStateException("Collision categories set after the creation of a body or a zone");
         this.collisionCategories = Objects.requireNonNull(collisionCategories, "collisionCategories");
         return this;
     }
@@ -687,7 +691,7 @@ public final class ArcadeWorld2D {
         return (int) pixel;
     }
 
-    private void requireOwn(ArcadeBody body) {
+    void requireOwn(ArcadeBody body) {
         Objects.requireNonNull(body, "body");
         if (body.world() != this)
             throw new IllegalArgumentException("Body of another world: " + body);
@@ -695,7 +699,7 @@ public final class ArcadeWorld2D {
 
     // Rounds a box in units to the pixels like a body (boxLeft... ; right and bottom excluded), refusing a box that a
     // body could not have
-    private void roundBox(float x, float y, float width, float height) {
+    void roundBox(float x, float y, float width, float height) {
         float pixelX = x * pixelsPerUnit;
         float pixelY = y * pixelsPerUnit;
         if (!Float.isFinite(pixelX) || !Float.isFinite(pixelY))
@@ -722,6 +726,23 @@ public final class ArcadeWorld2D {
         boxTop = top;
         boxRight = right;
         boxBottom = bottom;
+    }
+
+    // The last box of roundBox, for a zone
+    long boxLeft() {
+        return boxLeft;
+    }
+
+    long boxTop() {
+        return boxTop;
+    }
+
+    long boxRight() {
+        return boxRight;
+    }
+
+    long boxBottom() {
+        return boxBottom;
     }
 
     // Whether a box in pixels (right and bottom excluded, within the pixels of a body) overlaps no solid cell
@@ -922,6 +943,7 @@ public final class ArcadeWorld2D {
         body.inWorld = false;
         body.forgetContacts();
         solver.removed(body);
+        zones.drop(body);
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody other = bodies.get(i);
             if (other.ground == body)
@@ -934,6 +956,60 @@ public final class ArcadeWorld2D {
     /** The bodies in the world, in the order they are stepped (read-only view). */
     public List<ArcadeBody> bodies() {
         return bodiesView;
+    }
+
+    // ---- Zones ----
+
+    /**
+     * Creates a zone, a box that notices the bodies in it and blocks nothing, and adds it to the world. Rounded to the
+     * pixels like {@link #fits(float, float, float, float)}, with the same refusals for the box itself.
+     * @param x      left side, in units
+     * @param y      top side, in units
+     * @param width  width in units (at least one pixel)
+     * @param height height in units (at least one pixel)
+     */
+    public ArcadeZone createZone(float x, float y, float width, float height) {
+        ArcadeZone zone = new ArcadeZone(this, x, y, width, height);
+        ++createdZones;
+        zones.add(zone);
+        return zone;
+    }
+
+    /**
+     * Puts back a zone of this world removed by {@link #remove(ArcadeZone)}, after the zones already there. Its
+     * listener is told, at the next step, the difference with what it was told before.
+     * @throws IllegalArgumentException for a zone of another world
+     * @throws IllegalStateException if it is already in the world
+     */
+    public void add(ArcadeZone zone) {
+        Objects.requireNonNull(zone, "zone");
+        if (zone.world() != this)
+            throw new IllegalArgumentException("Zone of another world: " + zone);
+        if (zone.inWorld)
+            throw new IllegalStateException("Zone already in the world: " + zone);
+        zones.add(zone);
+    }
+
+    /**
+     * Takes a zone out of the world: empty at once, its listener told nothing more. Does nothing for a zone not in the
+     * world.
+     * @return whether the zone was in the world
+     */
+    public boolean remove(ArcadeZone zone) {
+        if (zone == null || zone.world() != this || !zone.inWorld)
+            return false;
+        zones.remove(zone);
+        return true;
+    }
+
+    /** The zones in the world, in the order they were added (read-only view). */
+    public List<ArcadeZone> zones() {
+        return zones.view();
+    }
+
+    // Called by ArcadeZone
+    ArcadeZones zoneList() {
+        return zones;
     }
 
     // ---- Step ----
@@ -1127,7 +1203,10 @@ public final class ArcadeWorld2D {
                 warnCutPixels(grid);
             }
             solver.step(seconds);
+            // The zones before any listener: what they hold is the end of the step
+            zones.read(solver);
             events.dispatch(listener);
+            zones.tell();
         } finally {
             events.clear();
             stepping = false;
