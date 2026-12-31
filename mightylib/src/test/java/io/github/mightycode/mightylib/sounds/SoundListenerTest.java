@@ -513,7 +513,7 @@ class SoundListenerTest {
         assertNull(record.target);
         assertNull(record.data);
         assertNull(record.source);
-        assertSame(ISoundFalloff.LINEAR, record.falloff);
+        assertSame(ISoundFalloff.LINEAR, record.falloff());
 
         service.playOnce(sound, PLAIN, 1);
         assertEquals(0, service.spares.size(), "the same record");

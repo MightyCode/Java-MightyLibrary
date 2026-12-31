@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.resources.sound;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
+import io.github.mightycode.mightylib.sounds.ESoundOrder;
 import io.github.mightycode.mightylib.sounds.ISoundBuffers;
 import io.github.mightycode.mightylib.sounds.ISoundStreamSource;
 import io.github.mightycode.mightylib.sounds.SoundLoadInfo;
@@ -269,6 +270,8 @@ public class SoundData extends SingleSourceDataType {
         for (SoundDescription.Variant variant : description.variants())
             names.put(variant.name());
         details.put("variants", names);
+        if (description.order() != ESoundOrder.RANDOM)
+            details.put("order", description.order().name().toLowerCase(Locale.ROOT));
         if (description.maxVoices() > 0)
             details.put("maxVoices", description.maxVoices());
         if (description.minInterval() > 0)

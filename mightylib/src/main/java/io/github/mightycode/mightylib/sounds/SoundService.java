@@ -646,7 +646,7 @@ public final class SoundService implements ISoundService {
             sound.side = SoundPlacement.Side(listener.across(gapX, gapY), sound.panWidth());
             sound.distance = SoundPlacement.Distance(gapX, gapY);
             sound.distanceVolume = SoundPlacement.Volume(sound.distance, sound.fullVolumeRadius(), sound.range(),
-                    sound.falloff);
+                    sound.falloff());
         }
         // The setting of the player also counts for a sound whose scene ended
         sound.pan = sound.side * panStrength;
@@ -990,7 +990,7 @@ public final class SoundService implements ISoundService {
             if (sound.history != null && sound.history.starter == sound) {
                 sound.history.starter = null;
                 sound.history.lastStart = clock;
-                sound.history.heard(sound.variant(), sound.drawnRun);
+                sound.countVariant();
             }
         }
         starts.clear();

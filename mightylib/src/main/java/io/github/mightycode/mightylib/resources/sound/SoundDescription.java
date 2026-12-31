@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.resources.sound;
 
+import io.github.mightycode.mightylib.sounds.ESoundOrder;
 import io.github.mightycode.mightylib.sounds.ESoundPriority;
+import io.github.mightycode.mightylib.sounds.ISoundFalloff;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,6 +15,7 @@ import java.util.Objects;
  */
 public final class SoundDescription {
     private final List<Variant> variants;
+    private final ESoundOrder order;
     private final float minVolume;
     private final float maxVolume;
     private final float minPitch;
@@ -21,6 +24,8 @@ public final class SoundDescription {
     private final ESoundPriority priority;
     private final float range;
     private final float fullVolumeRadius;
+    private final ISoundFalloff falloff;
+    private final float panWidth;
     private final int maxVoices;
     private final float minInterval;
 
@@ -30,6 +35,7 @@ public final class SoundDescription {
         for (Variant variant : builder.variants)
             copies.add(new Variant(variant));
         variants = Collections.unmodifiableList(copies);
+        order = builder.order;
         minVolume = builder.minVolume;
         maxVolume = builder.maxVolume;
         minPitch = builder.minPitch;
@@ -38,6 +44,8 @@ public final class SoundDescription {
         priority = builder.priority;
         range = builder.range;
         fullVolumeRadius = builder.fullVolumeRadius;
+        falloff = builder.falloff;
+        panWidth = builder.panWidth;
         maxVoices = builder.maxVoices;
         minInterval = builder.minInterval;
     }
@@ -80,6 +88,9 @@ public final class SoundDescription {
     /** One at least, in their order; read-only. */
     public List<Variant> variants() { return variants; }
 
+    /** Which variant the next launch plays; {@link ESoundOrder#RANDOM} by default. */
+    public ESoundOrder order() { return order; }
+
     /** The volume is drawn from this one to {@link #maxVolume}, and multiplies the one of the launch. */
     public float minVolume() { return minVolume; }
 
@@ -102,6 +113,12 @@ public final class SoundDescription {
     /** The full volume radius of a launch that gives none, in units; 0 by default. */
     public float fullVolumeRadius() { return fullVolumeRadius; }
 
+    /** The falloff of a launch that gives none, {@code null} when it is not given. */
+    public ISoundFalloff falloff() { return falloff; }
+
+    /** The pan width of a launch that gives none, in units; 0 when it is not given. */
+    public float panWidth() { return panWidth; }
+
     /** How many of this sound are heard at once at most, 0 for no limit. */
     public int maxVoices() { return maxVoices; }
 
@@ -117,6 +134,7 @@ public final class SoundDescription {
      */
     public static final class Builder {
         private final List<Variant> variants = new ArrayList<>();
+        private ESoundOrder order = ESoundOrder.RANDOM;
         private float minVolume = 1;
         private float maxVolume = 1;
         private float minPitch = 1;
@@ -125,6 +143,8 @@ public final class SoundDescription {
         private ESoundPriority priority;
         private float range;
         private float fullVolumeRadius;
+        private ISoundFalloff falloff;
+        private float panWidth;
         private int maxVoices;
         private float minInterval;
 
@@ -162,6 +182,11 @@ public final class SoundDescription {
             return variants.get(variants.size() - 1);
         }
 
+        public Builder order(ESoundOrder order) {
+            this.order = Objects.requireNonNull(order, "The order of the variants");
+            return this;
+        }
+
         /** From 0 (1: as recorded): the same value twice for a volume that does not vary. */
         public Builder volume(float min, float max) {
             CheckOrder(CheckFromZero(min), CheckFromZero(max));
@@ -197,6 +222,17 @@ public final class SoundDescription {
         /** In units, from 0. */
         public Builder fullVolumeRadius(float distance) {
             fullVolumeRadius = CheckFromZero(distance);
+            return this;
+        }
+
+        public Builder falloff(ISoundFalloff falloff) {
+            this.falloff = Objects.requireNonNull(falloff, "The falloff");
+            return this;
+        }
+
+        /** In units, above 0. */
+        public Builder panWidth(float distance) {
+            panWidth = CheckAboveZero(distance);
             return this;
         }
 

@@ -86,7 +86,8 @@ class SoundDescriptionTest {
         SoundDescription sound = read("{\"variants\": [\"step1\", {\"name\": \"step2\", \"weight\": 0.5,"
                 + " \"volume\": 0.8, \"pitch\": 1.1}, {\"name\": \"step3\"}], \"volume\": [0.9, 1],"
                 + " \"pitch\": [0.95, 1.05], \"node\": \"noise\", \"priority\": \"low\", \"range\": 200,"
-                + " \"fullVolumeRadius\": 16, \"maxVoices\": 4, \"minInterval\": 0.05}");
+                + " \"fullVolumeRadius\": 16, \"maxVoices\": 4, \"minInterval\": 0.05, \"order\": \"sequence\","
+                + " \"falloff\": \"quadratic\", \"panWidth\": 100}");
         assertEquals(List.of("step1", "step2", "step3"), sound.variants().stream()
                 .map(SoundDescription.Variant::name).collect(Collectors.toList()));
         for (int index : new int[]{0, 2}) {
@@ -107,6 +108,9 @@ class SoundDescriptionTest {
         assertEquals(16, sound.fullVolumeRadius());
         assertEquals(4, sound.maxVoices());
         assertEquals(0.05f, sound.minInterval());
+        assertEquals(ESoundOrder.SEQUENCE, sound.order());
+        assertSame(ISoundFalloff.QUADRATIC, sound.falloff());
+        assertEquals(100, sound.panWidth());
         assertEquals(List.of(), warnings());
         assertThrows(UnsupportedOperationException.class, () -> sound.variants().clear());
     }
@@ -124,6 +128,9 @@ class SoundDescriptionTest {
         assertEquals(0, sound.fullVolumeRadius());
         assertEquals(0, sound.maxVoices());
         assertEquals(0, sound.minInterval());
+        assertEquals(ESoundOrder.RANDOM, sound.order());
+        assertNull(sound.falloff());
+        assertEquals(0, sound.panWidth());
 
         SoundDescription fixed = read("{\"variants\": [\"step1\"], \"volume\": 0.5, \"pitch\": 2}");
         assertEquals(0.5f, fixed.minVolume());
@@ -170,6 +177,11 @@ class SoundDescriptionTest {
                 {"\"variants\": [\"a\"], \"maxVoices\": 1.5", "maxVoices"},
                 {"\"variants\": [\"a\"], \"maxVoices\": 1e20", "maxVoices"},
                 {"\"variants\": [\"a\"], \"minInterval\": -0.1", "minInterval"},
+                {"\"variants\": [\"a\"], \"order\": \"Sequence\"", "order"},
+                {"\"variants\": [\"a\"], \"order\": 1", "order"},
+                {"\"variants\": [\"a\"], \"falloff\": \"cubic\"", "falloff"},
+                {"\"variants\": [\"a\"], \"falloff\": null", "falloff"},
+                {"\"variants\": [\"a\"], \"panWidth\": 0", "panWidth"},
         };
         for (String[] refusal : refusals) {
             ResourceException refused = assertThrows(ResourceException.class, () -> read("{" + refusal[0] + "}"),

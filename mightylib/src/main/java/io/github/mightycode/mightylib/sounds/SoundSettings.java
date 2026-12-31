@@ -43,7 +43,8 @@ public final class SoundSettings {
     private float fullVolumeRadius;
     // Otherwise the one of the description of the sound: 0 given is not the same
     private boolean fullVolumeRadiusChosen;
-    private ISoundFalloff falloff = ISoundFalloff.LINEAR;
+    // Null: not given
+    private ISoundFalloff falloff;
 
     /** @param name the name of the sound in the resources */
     public SoundSettings(String name) {
@@ -311,26 +312,27 @@ public final class SoundSettings {
 
     /**
      * The horizontal gap to the listener, in units and above 0, from which a placed sound is the most on its side
-     * ({@link ISoundService#setPanStrength}); by default, half the width of the view of its scene (without the zoom of
-     * its camera).
+     * ({@link ISoundService#setPanStrength}); by default, the one of the description of the sound, else half the width
+     * of the view of its scene (without the zoom of its camera).
      */
     public SoundSettings panWidth(float distance) {
         panWidth = CheckPanWidth(distance);
         return this;
     }
 
-    /** 0 for the default one, half the width of the view. */
+    /** 0 when it is not given. */
     public float panWidth() { return panWidth; }
 
     /**
-     * How the volume of a placed sound falls from its full volume radius to its range; {@link ISoundFalloff#LINEAR} by
-     * default.
+     * How the volume of a placed sound falls from its full volume radius to its range; by default, the one of the
+     * description of the sound, else {@link ISoundFalloff#LINEAR}.
      */
     public SoundSettings falloff(ISoundFalloff falloff) {
         this.falloff = Objects.requireNonNull(falloff, "The falloff of the sound " + name);
         return this;
     }
 
+    /** {@code null} when it is not given. */
     public ISoundFalloff falloff() { return falloff; }
 
     static float CheckVolume(float volume) {
