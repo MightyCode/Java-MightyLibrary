@@ -259,6 +259,8 @@ public final class CameraGenCom extends BaseCommand {
         json.put("offset", toArray(follow.getOffset(vector)));
         json.put("deadZone", toArray(follow.getDeadZoneWidth(), follow.getDeadZoneHeight()));
         json.put("smoothing", toArray(follow.getSmoothingX(), follow.getSmoothingY()));
+        json.put("lookahead", toArray(follow.getLookaheadX(), follow.getLookaheadY()));
+        json.put("verticalLock", round(follow.getVerticalLock()));
         if (follow.hasBounds())
             json.put("bounds", toArray(follow.getMinX(), follow.getMinY(), follow.getMaxX(), follow.getMaxY()));
         json.put("bounded", follow.isBounded());

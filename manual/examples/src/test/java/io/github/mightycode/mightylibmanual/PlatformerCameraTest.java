@@ -78,6 +78,27 @@ class PlatformerCameraTest {
     }
 
     @Test
+    void theCameraOfARunnerShowsWhatComes() {
+        Camera2D camera = TestCameras.camera2D(480, 270, EScaleMode.INTEGER);
+        camera.setPixelsPerUnit(Platformer.PIXELS_PER_UNIT);
+        ArcadeWorld2D world = Platformer.createWorld();
+        ArcadeBody player = Platformer.createPlayer(world);
+        FollowCamera2DComponent follow = Platformer.followRunner(camera, player).clearBounds().snapToTarget();
+        for (int tick = 0; tick < 30; ++tick)
+            world.step(TICK);
+        follow.snapToTarget();
+        assertTrue(player.isOnGround());
+        float middle = onScreenX(camera, player);
+
+        for (int tick = 0; tick < 60; ++tick) {
+            player.setVelocityX(Platformer.RUN_SPEED);
+            world.step(TICK);
+            follow.follow(TICK);
+        }
+        assertTrue(onScreenX(camera, player) < middle, "more of the view before the player than behind");
+    }
+
+    @Test
     void theCameraFollowsThePlayerWithoutTrembling() {
         // @start region=test
         // A camera of the game's screen, without window: 480 x 270 pixels scaled by a whole factor

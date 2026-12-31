@@ -33,7 +33,9 @@ public final class CratesCamera {
     public CratesCamera(CratesLevel level, Camera2D camera) {
         this.level = level;
         follow = new FollowCamera2DComponent(camera).setSmoothing(SMOOTHING)
-                .setDeadZone(DEAD_ZONE_WIDTH, DEAD_ZONE_HEIGHT).setOffset(0, OFFSET_Y);
+                .setDeadZone(DEAD_ZONE_WIDTH, DEAD_ZONE_HEIGHT).setOffset(0, OFFSET_Y)
+                // Off (0) until "tweak set follow_camera.vertical_lock 0.6"
+                .setVerticalLock(() -> target != 0 || this.level.player().isOnGround(), 0);
         targets = new ITarget2D[]{
                 new BodyTarget(() -> this.level.carried() != null ? this.level.carried() : this.level.player()),
                 new BodyTarget(() -> this.level.lastCarried() != null ? this.level.lastCarried() : this.level.player()),

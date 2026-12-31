@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.ICamera2DFrameHook;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.internal.CameraFollowers;
 import io.github.mightycode.mightylib.tweaks.BoolTweak;
+import io.github.mightycode.mightylib.tweaks.FloatTweak;
 import io.github.mightycode.mightylib.tweaks.TweakGroup;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.tweaks.Vector2Tweak;
@@ -22,6 +23,7 @@ import org.joml.Vector2fc;
 
 import java.util.Objects;
 import java.util.Random;
+import java.util.function.BooleanSupplier;
 
 /**
  * A 2D camera that follows a target. At each tick: the point of the target plus an offset, kept in a dead zone, kept
@@ -52,9 +54,13 @@ import java.util.Random;
  * Then the bounds and the shake. The position kept by the camera ({@code Camera2D.getCamPosRef}) stays that of the
  * tick. {@link #snapToTarget()} and a new target are drawn at once.
  * <p>
+ * For a platformer, the camera can also look ahead of a target that moves ({@link #setLookahead}) and wait for the
+ * landing before it follows a jump ({@link #setVerticalLock}).
+ * <p>
  * Its settings are tweakable values of a group {@code follow_camera} (command {@code tweak}): {@code smoothing},
- * {@code dead_zone}, {@code offset} and {@code bounds} (the bounds given kept or not); the setters give their defaults,
- * a value tweaked wins until reset, and is taken at the next tick. {@link #unload()} closes the group.
+ * {@code dead_zone}, {@code offset}, {@code lookahead}, {@code lookahead_smoothing}, {@code vertical_lock} and
+ * {@code bounds} (the bounds given kept or not); the setters give their defaults, a value tweaked wins until reset, and
+ * is taken at the next tick. {@link #unload()} closes the group.
  * <p>
  * Debug: the command {@code camera} and {@link DebugInfoCamera2D} (information {@code follow}) show the follow of the
  * camera; {@link #debugDraw(DebugDraw2D)} draws the dead zone, the bounds, the goal and the aimed point.
@@ -72,6 +78,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
     // rounding of the floats alone makes them differ (it does not shrink with a finer surface)
     private static final float SAME_GAP_PIXELS = 0.01f;
 
+    // The most the camera looks ahead, in parts of the view: a target moved far at once (a teleport) is no speed
+    private static final float MAX_LOOKAHEAD = 0.25f;
+    private static final float DEFAULT_LOOKAHEAD_SMOOTHING = 0.5f;
+
     private final Camera2D camera;
 
     private ITarget2D target;
@@ -79,7 +89,13 @@ public final class FollowCamera2DComponent implements IUpdatable {
     private final Vector2Tweak offset;
     private final Vector2Tweak deadZone;
     private final Vector2Tweak smoothing;
+    private final Vector2Tweak lookahead;
+    private final FloatTweak lookaheadSmoothing;
+    private final FloatTweak verticalLock;
     private final BoolTweak boundsKept;
+
+    // Null without vertical lock
+    private BooleanSupplier onGround;
 
     private boolean bounded;
     private float minX, minY, maxX, maxY;
@@ -91,7 +107,9 @@ public final class FollowCamera2DComponent implements IUpdatable {
 
     private boolean debugDrawEnabled;
 
-    // The point aimed this tick (target and offset), the center wanted (dead zone and bounds), the smoothed center
+    // The point followed this tick (target and offset), the point aimed (locked to the ground, then ahead of it), the
+    // center wanted (dead zone and bounds), the smoothed center
+    private final Vector2f point = new Vector2f();
     private final Vector2f aim = new Vector2f();
     private final Vector2f goal = new Vector2f();
     private final Vector2f center = new Vector2f();
@@ -101,7 +119,14 @@ public final class FollowCamera2DComponent implements IUpdatable {
     private int gapSurfaceScale = 1;
     private final Vector2f previousGoal = new Vector2f();
     private final Vector2f shown = new Vector2f();
-    // The center shown minus the aimed point at the last tick and at the one before, and the centers shown at these
+    // The point locked to the ground at the last tick, whose moves give the speed looked ahead by; how far ahead, and
+    // the same in whole pixels of the surface when the view is rounded
+    private final Vector2f locked = new Vector2f();
+    private final Vector2f lead = new Vector2f();
+    private final Vector2f leadPixels = new Vector2f();
+    // The next point read is no move of the previous one (a new target, a jump of the camera)
+    private boolean pointReset = true;
+    // The center shown minus the point followed at the last tick and at the one before, and the centers shown at these
     // ticks: the frames are drawn between them
     private final Vector2f targetGap = new Vector2f();
     private final Vector2f previousTargetGap = new Vector2f();
@@ -143,6 +168,12 @@ public final class FollowCamera2DComponent implements IUpdatable {
                 .describe("Rectangle centered on the view where the target moves the camera not, in parts of the view");
         offset = tweaks.vector2Value("offset", 0f, 0f)
                 .describe("Added to the point of the target, in units of the world");
+        lookahead = tweaks.vector2Value("lookahead", 0f, 0f)
+                .describe("Seconds of the move of the target the camera looks ahead by, per axis (0: none)");
+        lookaheadSmoothing = tweaks.floatValue("lookahead_smoothing", DEFAULT_LOOKAHEAD_SMOOTHING)
+                .describe("Seconds to cover 90 % of a change of what the camera looks ahead by");
+        verticalLock = tweaks.floatValue("vertical_lock", 0f)
+                .describe("Part of the view the target jumps in without moving the camera (0: jumps are followed)");
         boundsKept = tweaks.boolValue("bounds", true)
                 .describe("The view stays in the bounds given by the game");
         camera.getViewCenter(center);
@@ -169,6 +200,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
     public FollowCamera2DComponent setTarget(ITarget2D target) {
         this.target = target;
         gapReset = true;
+        pointReset = true;
         return this;
     }
 
@@ -241,6 +273,59 @@ public final class FollowCamera2DComponent implements IUpdatable {
     public float getSmoothingY() { return Math.max(smoothing.y(), 0f); }
 
     /**
+     * The camera looks ahead of a target that moves: it aims the point the target would reach in this time at its speed
+     * of now, on each axis, at most a quarter of the view away; back on the target once it stops. 0, the default: none.
+     * {@code setLookahead(0.4f, 0)} shows a runner more of what comes. The changes are smoothed apart from the camera
+     * ({@link #setLookaheadSmoothing}): a target that turns back does not throw the view on the other side.
+     */
+    public FollowCamera2DComponent setLookahead(float secondsX, float secondsY) {
+        lookahead.setDefault(time(secondsX), time(secondsY));
+        return this;
+    }
+
+    /** The time looked ahead by in width, in seconds, a tweaked value below 0 read as 0. */
+    public float getLookaheadX() { return Math.max(lookahead.x(), 0f); }
+    /** The time looked ahead by in height, in seconds, a tweaked value below 0 read as 0. */
+    public float getLookaheadY() { return Math.max(lookahead.y(), 0f); }
+
+    /**
+     * The time, in seconds, to cover 90 % of a change of what the camera looks ahead by ({@link #setLookahead}), 0.5 by
+     * default; 0: the camera jumps ahead as soon as the target starts.
+     */
+    public FollowCamera2DComponent setLookaheadSmoothing(float seconds) {
+        lookaheadSmoothing.setDefault(time(seconds));
+        return this;
+    }
+
+    /** The smoothing of what the camera looks ahead by, in seconds, a tweaked value below 0 read as 0. */
+    public float getLookaheadSmoothing() { return Math.max(lookaheadSmoothing.get(), 0f); }
+
+    /**
+     * A jump does not move the camera in height: while the target is in the air, the camera keeps aiming the height it
+     * left the ground at, and goes to the new one at the landing (with a vertical smoothing, or it jumps there). A
+     * target that goes away from this height, up or down, by more than half this part of the view is followed again: a
+     * fall is never out of sight.
+     * <pre>
+     * follow.setVerticalLock(player::isOnGround, 0.6f);
+     * </pre>
+     *
+     * @param onGround whether the target is on the ground, read at each tick on the main thread
+     * @param height   the part of the view the target moves in, 0 to 1; 0: no lock
+     */
+    public FollowCamera2DComponent setVerticalLock(BooleanSupplier onGround, float height) {
+        this.onGround = Objects.requireNonNull(onGround, "onGround");
+        if (!(height >= 0f && height <= 1f))
+            throw new IllegalArgumentException("The height of a vertical lock is a part of the view, 0 to 1: " + height);
+        verticalLock.setDefault(height);
+        return this;
+    }
+
+    /** The part of the view a jump does not move the camera in, a tweaked value kept between 0 and 1; 0 without lock. */
+    public float getVerticalLock() {
+        return onGround == null ? 0f : clampPart(verticalLock.get());
+    }
+
+    /**
      * The room the view stays in, in units of the world (rotation ignored): on an axis where the room is smaller than
      * the view, the camera stays on the center of the room. After a change of room, {@link #snapToTarget()} jumps
      * into it at once (the camera is put in the bounds without smoothing anyway).
@@ -288,14 +373,17 @@ public final class FollowCamera2DComponent implements IUpdatable {
     }
 
     /**
-     * Puts the center of the view on the aimed point now (kept in the bounds), without smoothing nor dead zone: the
-     * first tick, a change of room, a respawn. Without target, nothing changes.
+     * Puts the center of the view on the target and its offset now (kept in the bounds), without smoothing, dead zone,
+     * lookahead nor vertical lock: the first tick, a change of room, a respawn. Without target, nothing changes.
      */
     public FollowCamera2DComponent snapToTarget() {
         if (target == null)
             return this;
 
-        readAim();
+        pointReset = true;
+        lead.zero();
+        leadPixels.zero();
+        readAim(0f);
         goal.set(aim);
         bound(goal);
         rest(goal);
@@ -348,12 +436,14 @@ public final class FollowCamera2DComponent implements IUpdatable {
         if (target == null) {
             // The next target is reached from where the camera is shown
             rest(shown);
+            lead.zero();
+            leadPixels.zero();
             if (shakes)
                 apply();
             return;
         }
 
-        readAim();
+        readAim(time);
         goal.x = outOfDeadZone(aim.x, center.x, getDeadZoneWidth() * camera.getViewWidth() * 0.5f);
         goal.y = outOfDeadZone(aim.y, center.y, getDeadZoneHeight() * camera.getViewHeight() * 0.5f);
         bound(goal);
@@ -393,16 +483,16 @@ public final class FollowCamera2DComponent implements IUpdatable {
         apply();
     }
 
-    // The gap of this tick between the center shown and the aimed point; anew: drawn from it at once
+    // The gap of this tick between the center shown and the point followed; anew: drawn from it at once
     private void keepTargetGap(boolean anew) {
         if (anew) {
-            previousTargetGap.set(shown).sub(aim);
+            previousTargetGap.set(shown).sub(point);
             previousShown.set(shown);
         } else {
             previousTargetGap.set(targetGap);
             previousShown.set(tickShown);
         }
-        targetGap.set(shown).sub(aim);
+        targetGap.set(shown).sub(point);
         tickShown.set(shown);
         gapReset = false;
     }
@@ -481,12 +571,53 @@ public final class FollowCamera2DComponent implements IUpdatable {
 
     // In a slow motion, a target that moves by a step every few ticks is read where the frames of this tick show it at
     // their end: a smoothed camera would else go by jerks around the target drawn
-    private void readAim() {
+    private void readAim(float seconds) {
         if (time == null || MainUtilsAccess.time().drawsBetweenTicks(time))
-            target.steadyPosition(aim);
+            target.steadyPosition(point);
         else
-            target.position(aim);
-        aim.add(offset.x(), offset.y());
+            target.position(point);
+        point.add(offset.x(), offset.y());
+
+        // In the air the height of the last tick is kept, pushed by the target as the center by its dead zone
+        aim.set(point);
+        float lock = getVerticalLock();
+        if (lock > 0f && !pointReset && !onGround.getAsBoolean())
+            aim.y = outOfDeadZone(point.y, locked.y, lock * camera.getViewHeight() * 0.5f);
+
+        // The move of the locked point: a jump that is not followed is not looked ahead of
+        if (!pointReset && seconds > 0f) {
+            lead.x = lookAhead(lead.x, aim.x - locked.x, getLookaheadX(), camera.getViewWidth(), seconds);
+            lead.y = lookAhead(lead.y, aim.y - locked.y, getLookaheadY(), camera.getViewHeight(), seconds);
+        }
+        locked.set(aim);
+        pointReset = false;
+
+        if (camera.isPixelSnapped()) {
+            float pixelsX = camera.getSurfacePixelsPerUnitX();
+            float pixelsY = camera.getSurfacePixelsPerUnitY();
+            leadPixels.x = wholeLead(leadPixels.x, lead.x * pixelsX, pixelsX / camera.getPixelsPerUnit());
+            leadPixels.y = wholeLead(leadPixels.y, lead.y * pixelsY, pixelsY / camera.getPixelsPerUnit());
+            aim.add(leadPixels.x / pixelsX, leadPixels.y / pixelsY);
+        } else {
+            leadPixels.zero();
+            aim.add(lead);
+        }
+    }
+
+    private float lookAhead(float lead, float move, float ahead, float viewSize, float seconds) {
+        float most = viewSize * MAX_LOOKAHEAD;
+        float wanted = Math.max(-most, Math.min(most, move / seconds * ahead));
+        return smooth(lead, wanted, getLookaheadSmoothing(), seconds);
+    }
+
+    // The lead in whole pixels of the surface, kept while the exact one is within a pixel of the world (at least one of
+    // the surface): the speed of a target on whole pixels swings from a tick to the next, the view must not
+    private static float wholeLead(float previous, float exact, float worldPixel) {
+        if (Math.abs(exact) < 0.5f)
+            return 0f;
+        if (Math.abs(previous - exact) <= Math.max(1f, worldPixel))
+            return previous;
+        return Math.signum(exact) * (float) Math.floor(Math.abs(exact) + 0.5f);
     }
 
     // The center that keeps the aimed point at most halfSize away from it
@@ -506,7 +637,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
         return goal + (current - goal) * keep;
     }
 
-    /** The point aimed at the last tick: the target and the offset, in units. */
+    /** The point aimed at the last tick: the target and the offset, locked in height and looked ahead of, in units. */
     public Vector2f getAim(Vector2f out) {
         return out.set(aim);
     }

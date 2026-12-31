@@ -411,6 +411,137 @@ class FollowCamera2DComponentTest {
         follow.debugDraw(null);
     }
 
+    // A target that runs at 6 units per second, looked ahead of by half a second
+    @Test
+    void theCameraLooksAheadOfATargetThatMoves() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point).setLookahead(0.5f, 0f)
+                .snapToTarget();
+        float previous = 0f;
+        for (int i = 0; i < 180; ++i) {
+            point.x += 6f * TICK;
+            follow.follow(TICK);
+            float ahead = center(camera).x - point.x;
+            assertTrue(ahead >= previous - EPSILON, "ahead by " + ahead + " after " + previous);
+            previous = ahead;
+        }
+        assertEquals(3f, previous, 1e-3f);
+        assertEquals(8.4375f, center(camera).y, EPSILON);
+
+        // Its time stands still: the camera too
+        follow.follow(0f);
+        assertEquals(3f, center(camera).x - point.x, 1e-3f);
+
+        // The time set covers 90 % of the way back
+        for (int i = 0; i < 30; ++i)
+            follow.follow(TICK);
+        assertEquals(0.3f, center(camera).x - point.x, 1e-3f);
+        for (int i = 0; i < 180; ++i)
+            follow.follow(TICK);
+        assertVector(point.x, point.y, center(camera));
+    }
+
+    @Test
+    void theLookaheadStaysInAQuarterOfTheViewAndASnapEndsIt() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point).setLookahead(0.5f, 0.5f)
+                .setLookaheadSmoothing(0f).snapToTarget();
+        point.set(1000f, -1000f);
+        follow.follow(TICK);
+        assertVector(1000f + 30f / 4f, -1000f - 16.875f / 4f, center(camera));
+
+        follow.snapToTarget();
+        assertVector(1000f, -1000f, center(camera));
+
+        // Another target far away is no move
+        follow.setTarget(new Vector2f(5f, 5f));
+        follow.follow(TICK);
+        assertVector(5f, 5f, center(camera));
+    }
+
+    // 2.5 pixels per tick drawn at 2 then 3 pixels: on the screen the target only goes the way of the lookahead
+    @Test
+    void theLookaheadNeverMakesATargetOnWholePixelsTremble() {
+        camera.setPixelSnap(EPixelSnap.ON);
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point).setLookahead(0.4f, 0f)
+                .snapToTarget();
+        float start = Math.round(point.x * 16f);
+        float previous = 0f;
+        for (int i = 1; i <= 240; ++i) {
+            point.x = (start + (float) Math.floor(2.5f * i)) / 16f;
+            follow.follow(TICK);
+            float screen = (point.x - center(camera).x) * 16f;
+            assertEquals(Math.round(screen), screen, 1e-2f, "a whole pixel");
+            assertTrue(screen <= previous + 1e-2f, "tick " + i + ": " + previous + " then " + screen);
+            previous = screen;
+        }
+        // 150 pixels per second for 0.4 s, at a pixel
+        assertEquals(-60f, previous, 1.01f);
+
+        for (int i = 0; i < 240; ++i) {
+            follow.follow(TICK);
+            float screen = (point.x - center(camera).x) * 16f;
+            assertTrue(screen >= previous - 1e-2f, previous + " then " + screen);
+            previous = screen;
+        }
+        assertEquals(0f, previous, 1e-2f);
+    }
+
+    @Test
+    void aJumpDoesNotMoveTheCameraUntilTheLanding() {
+        boolean[] onGround = {true};
+        // Half the view: 4.21875 units above and below
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point)
+                .setVerticalLock(() -> onGround[0], 0.5f).snapToTarget();
+        onGround[0] = false;
+        for (float height = 0f; height <= 4f; height += 0.5f) {
+            point.set(15f + height, 8.4375f - height);
+            follow.follow(TICK);
+            assertVector(15f + height, 8.4375f, center(camera));
+        }
+
+        // Landed on a platform
+        onGround[0] = true;
+        follow.follow(TICK);
+        assertVector(19f, 4.4375f, center(camera));
+
+        // A fall: followed once it leaves the part of the view, kept on its border
+        onGround[0] = false;
+        point.y = 4.4375f + 4f;
+        follow.follow(TICK);
+        assertEquals(4.4375f, center(camera).y, EPSILON);
+        point.y = 4.4375f + 20f;
+        follow.follow(TICK);
+        assertEquals(point.y - 4.21875f, center(camera).y, EPSILON);
+
+        // A respawn in the air
+        point.y = 50f;
+        follow.snapToTarget();
+        assertEquals(50f, center(camera).y, EPSILON);
+    }
+
+    // Without the lock, the lookahead in height would follow the jump
+    @Test
+    void aJumpNotFollowedIsNotLookedAheadOf() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point).setLookahead(0f, 0.5f)
+                .setVerticalLock(() -> false, 1f).snapToTarget();
+        for (int i = 0; i < 10; ++i) {
+            point.y -= 0.2f;
+            follow.follow(TICK);
+            assertEquals(8.4375f, center(camera).y, EPSILON);
+        }
+    }
+
+    @Test
+    void theLookaheadAndTheLockAreChecked() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera);
+        assertThrows(IllegalArgumentException.class, () -> follow.setLookahead(-1f, 0f));
+        assertThrows(IllegalArgumentException.class, () -> follow.setLookaheadSmoothing(Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> follow.setVerticalLock(() -> true, 1.5f));
+        assertThrows(NullPointerException.class, () -> follow.setVerticalLock(null, 0.5f));
+        assertEquals(0f, follow.getVerticalLock());
+        follow.setVerticalLock(() -> true, 0.5f);
+        assertEquals(0.5f, follow.getVerticalLock());
+    }
+
     @Test
     void aTickAllocatesNothing() {
         camera.setPixelSnap(EPixelSnap.ON);
@@ -420,6 +551,7 @@ class FollowCamera2DComponentTest {
                 .initTwoValue(1e9f, new Vector2f(1f, 1f), new Vector2f());
         FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setSmoothing(0.15f, 0.3f)
                 .setDeadZone(0.2f, 0.3f).setOffset(0f, -1f).setBounds(-50f, -20f, 1e6f, 80f)
+                .setLookahead(0.4f, 0.2f).setVerticalLock(() -> point.y > 5f, 0.5f)
                 .setTarget(out -> out.set(point.x, point.y));
         follow.shake().shake(new Shaking2D(decay, new Random(2)));
         Allocations.assertNoAllocationPerOperation(count -> {

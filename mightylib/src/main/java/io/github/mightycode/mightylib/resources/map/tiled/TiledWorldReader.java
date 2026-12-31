@@ -141,9 +141,15 @@ public final class TiledWorldReader implements IResourceReader<MapWorld> {
 
         for (Map.Entry<String, TileMap> entry : mapsOfFolder(resources, folderOf(file)).entrySet()) {
             String logical = entry.getKey();
-            Matcher matcher = compiled.matcher(logical.substring(logical.lastIndexOf('/') + 1));
-            if (!matcher.matches())
-                continue;
+            Matcher matcher = compiled.matcher(new BoundedName(logical.substring(logical.lastIndexOf('/') + 1)));
+            try {
+                if (!matcher.matches())
+                    continue;
+            } catch (TooManyReadsException e) {
+                Logger.Warn(Logger.CATEGORY_RESOURCES, file + ": " + what + " " + regexp + " takes too long on "
+                        + logical + " (nested repetitions?): it is not read further");
+                return;
+            }
 
             int column;
             int row;
@@ -159,6 +165,43 @@ public final class TiledWorldReader implements IResourceReader<MapWorld> {
 
             placements.add(new MapWorld.Placement(entry.getValue().getDataName(), logical,
                     column * multiplierX + offsetX, row * multiplierY + offsetY, width, height));
+        }
+    }
+
+    // A name of file whose reads are counted: the regexp comes from a file (a mod) and one with nested repetitions would
+    // hold its worker for years on a name of a few dozen characters. The same answer on every machine, unlike a delay
+    private static final class BoundedName implements CharSequence {
+        private static final int MAX_READS = 1_000_000;
+
+        private final String name;
+        private int reads;
+
+        private BoundedName(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public int length() { return name.length(); }
+
+        @Override
+        public char charAt(int index) {
+            if (++reads > MAX_READS)
+                throw new TooManyReadsException();
+            return name.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) { return name.substring(start, end); }
+
+        @Override
+        public String toString() { return name; }
+    }
+
+    private static final class TooManyReadsException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        private TooManyReadsException() {
+            super(null, null, false, false);
         }
     }
 
