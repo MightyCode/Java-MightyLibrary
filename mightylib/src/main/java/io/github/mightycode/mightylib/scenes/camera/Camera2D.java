@@ -13,7 +13,7 @@ import java.util.Objects;
  * The 2D camera: a position, a zoom around a reference point and a rotation; converts points between the screen and the
  * world. Its unit is set by its pixels per unit (virtual pixels covered by one unit at zoom 1, 1 by default): the
  * position, the sizes of what it shows and the world coordinates are in units. Its position can be rounded to the
- * virtual pixel when the view is written (setPixelSnap). A drawn position may replace it in the view until the next
+ * pixel of the surface when the view is written (setPixelSnap). A drawn position may replace it in the view until the next
  * move ({@link #setDrawnViewCenter}, set by a {@link ICamera2DFrameHook} at each frame): the position kept stays that
  * of the tick.
  */
@@ -31,8 +31,9 @@ public class Camera2D extends Camera {
     // Virtual pixels per unit at zoom 1
     private float pixelsPerUnit = 1f;
     private EPixelSnap pixelSnap = EPixelSnap.AUTO;
-    // The rounding used by the last writeView: an AUTO camera writes its view again when its window changes mode
-    private boolean snapWritten;
+    // The pixels of the surface per virtual pixel the last writeView rounded for, 0 when it did not round: the view is
+    // written again when the window changes them (its mode, its size, its surface)
+    private int roundingWritten;
 
     // Placed at each frame drawn (the camera that follows), null for none
     private ICamera2DFrameHook frameHook;
@@ -145,18 +146,18 @@ public class Camera2D extends Camera {
     }
 
     /**
-     * Hook called by updateView: writes the matrix view (position, rounded to the virtual pixel when isPixelSnapped,
-     * zoom, rotation). An override writes view only here; updateView marks the change after. An override that does
-     * not call super rounds itself if it wants (isPixelSnapped tells when); it is called again when the rounding of
-     * an AUTO camera changes with the scale mode of its window.
+     * Hook called by updateView: writes the matrix view (position, rounded to the pixel of the surface when
+     * isPixelSnapped, zoom, rotation). An override writes view only here; updateView marks the change after. An override
+     * that does not call super rounds itself if it wants (isPixelSnapped tells when, getSurfacePixelsPerUnitX and Y the
+     * step); it is called again when the rounding changes with the scale mode, the size or the surface of its window.
      */
     @Override
     protected void writeView(){
-        snapWritten = isPixelSnapped();
+        roundingWritten = rounding();
         float x = drawn ? drawnPos.x : camPos.x, y = drawn ? drawnPos.y : camPos.y;
-        if (snapWritten) {
-            x = snap(x, pixelsPerUnit * zoomLevel.x);
-            y = snap(y, pixelsPerUnit * zoomLevel.y);
+        if (roundingWritten != 0) {
+            x = snap(x, getSurfacePixelsPerUnitX());
+            y = snap(y, getSurfacePixelsPerUnitY());
         }
 
         view.identity();
@@ -165,16 +166,35 @@ public class Camera2D extends Camera {
         view.rotateZ(rotation);
     }
 
+    // The rounding of the view now, see roundingWritten
+    private int rounding() {
+        return pixelSnap != EPixelSnap.OFF && isPixelSnapped() ? windowInfo.getSurfaceScale() : 0;
+    }
+
     /**
-     * Rounds a point in units to the virtual pixel of this camera when it rounds its view ({@link #isPixelSnapped()}:
-     * the step 1 / (pixels per unit × zoom)), unchanged otherwise: a point drawn between two ticks stays on the grid
-     * of the pixels the view is on. No allocation.
+     * Rounds a point in units to the pixel of the surface when this camera rounds its view ({@link #isPixelSnapped()}:
+     * the step 1 / {@link #getSurfacePixelsPerUnitX()}), unchanged otherwise: a point drawn between two ticks stays on
+     * the grid of the pixels the view is on. No allocation.
      * @return point
      */
     public Vector2f snapToPixel(Vector2f point) {
         if (isPixelSnapped())
-            point.set(snap(point.x, pixelsPerUnit * zoomLevel.x), snap(point.y, pixelsPerUnit * zoomLevel.y));
+            point.set(snap(point.x, getSurfacePixelsPerUnitX()), snap(point.y, getSurfacePixelsPerUnitY()));
         return point;
+    }
+
+    /**
+     * Pixels of the surface covered by one unit on the width: pixels per unit × zoom × {@link
+     * WindowInfo#getSurfaceScale()} (1 unless the surface is as fine as the window). The view of a camera that rounds
+     * moves by 1 / this.
+     */
+    public float getSurfacePixelsPerUnitX() {
+        return pixelsPerUnit * zoomLevel.x * windowInfo.getSurfaceScale();
+    }
+
+    /** The same on the height, see {@link #getSurfacePixelsPerUnitX()}. */
+    public float getSurfacePixelsPerUnitY() {
+        return pixelsPerUnit * zoomLevel.y * windowInfo.getSurfaceScale();
     }
 
     // To the nearest multiple of 1 / pixelsPerStep
@@ -198,7 +218,7 @@ public class Camera2D extends Camera {
 
     public float getPixelsPerUnit() { return pixelsPerUnit; }
 
-    /** Whether the position is rounded to the virtual pixel when the view is written; AUTO by default. */
+    /** Whether the position is rounded to the pixel of the surface when the view is written; AUTO by default. */
     public void setPixelSnap(EPixelSnap pixelSnap) {
         this.pixelSnap = Objects.requireNonNull(pixelSnap, "pixel snap");
         updateView();
@@ -212,13 +232,15 @@ public class Camera2D extends Camera {
                 || (pixelSnap == EPixelSnap.AUTO && windowInfo.getScaleMode() == EScaleMode.INTEGER);
     }
 
-    // An AUTO camera whose window changed mode since its last view writes it again (the views call it before each
-    // display). The rounding is noted here too: an override of writeView without super is rewritten once only
+    // A camera whose window changed its rounding since its last view (mode, size, surface) writes it again (the views
+    // call it before each display). The rounding is noted here too: an override of writeView without super is rewritten
+    // once only
     @Override
     public ShaderValue getView() {
-        if (pixelSnap == EPixelSnap.AUTO && snapWritten != isPixelSnapped()) {
+        int rounding = rounding();
+        if (roundingWritten != rounding) {
             updateView();
-            snapWritten = isPixelSnapped();
+            roundingWritten = rounding;
         }
         return super.getView();
     }
@@ -280,7 +302,7 @@ public class Camera2D extends Camera {
 
     /**
      * Called by each view that draws this camera, before its display: its frame hook places it, then the view is
-     * refreshed (the AUTO rounding). Main thread of its engine.
+     * refreshed (its rounding). Main thread of its engine.
      */
     public void prepareFrame() {
         if (frameHook != null)
@@ -473,7 +495,7 @@ public class Camera2D extends Camera {
         return out.set((d * viewX - c * viewY) / determinant, (a * viewY - b * viewX) / determinant);
     }
 
-    // The matrix of the view itself, the AUTO rounding refreshed: read it, don't change it (getViewMatrix copies it)
+    // The matrix of the view itself, its rounding refreshed: read it, don't change it (getViewMatrix copies it)
     private Matrix4f writtenView() {
         getView();
         return view;
