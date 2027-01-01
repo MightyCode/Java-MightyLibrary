@@ -23,6 +23,7 @@ import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
+import io.github.mightycode.mightylib.scenes.transition.ScreenFade2D;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
@@ -61,6 +62,8 @@ class FineSurfaceGLTest {
         int[] cut;
         // The viewport while the surface is drawn
         int viewportWidth, viewportHeight;
+        // Drawn over the image, null for none
+        ScreenFade2D fade;
 
         @Override
         public void launch(String[] args) {
@@ -92,6 +95,8 @@ class FineSurfaceGLTest {
                 setClearColor(0x33, 0x66, 0x99, 1f);
                 clearScissor();
             }
+            if (fade != null)
+                fade.draw();
             setAndDisplayRealScene();
         }
 
@@ -99,6 +104,8 @@ class FineSurfaceGLTest {
         public void unload() {
             super.unload();
             sheet.unload();
+            if (fade != null)
+                fade.release();
         }
     }
 
@@ -292,6 +299,20 @@ class FineSurfaceGLTest {
         assertEquals(RED, rgb(image, left + size - 1, top + size - 1));
         assertEquals(BACKGROUND, rgb(image, left - 1, top));
         assertEquals(BACKGROUND, rgb(image, left + size, top + size - 1));
+    }
+
+    // Sized by the camera of the screen, in virtual pixels
+    @Test
+    void aFadeCoversTheWholeSurface(SceneRunner runner) {
+        SheetScene scene = start(runner);
+        scene.fade = new ScreenFade2D().setColor(1f, 0f, 0f).play(0f, 100f, null).holdWhile(() -> true);
+        scene.fade.update(0f);
+        assertEquals(ScreenFade2D.EState.COVERED, scene.fade.state());
+        CapturedImage image = runner.capture();
+        for (int y = 0; y < HEIGHT * FACTOR; ++y) {
+            for (int x = 0; x < WIDTH * FACTOR; ++x)
+                assertEquals(RED, rgb(image, LEFT + x, TOP + y), "covered");
+        }
     }
 
     // The factor goes with the viewport: an image of the virtual size and the window have 1, the surface has its own back,
