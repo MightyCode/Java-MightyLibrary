@@ -209,6 +209,73 @@ class SubmarineLevelTest {
         assertEquals(1, level.rock().zones().zones().size());
     }
 
+    @Test
+    void theEnemiesAreInTheView() {
+        for (long seed = 0; seed < 40; ++seed) {
+            open(seed);
+            for (SubmarineEnemy enemy : level.enemies())
+                assertTrue(enemy.y(enemy.x()) >= 2 && enemy.y(enemy.x()) < SubmarineLevel.VIEW_HEIGHT,
+                        "seed " + seed + ": " + enemy.x() + "," + enemy.y(enemy.x()));
+        }
+    }
+
+    // Moved back, the view shows five units more on each side
+    @Test
+    void aHoleIsKeptAsLongAsItIsSeen() {
+        engine.run(() -> {
+            level.placeAt(190);
+            level.rock().dig(187, 16);
+        });
+        tick();
+        assertEquals(0.75f, level.zoom());
+        assertEquals(1, level.rock().zones().zones().size());
+        ticks(200);
+        assertEquals(0, level.rock().zones().zones().size());
+    }
+
+    @Test
+    void aTorpedoHitsNothingOutOfTheView() {
+        engine.run(() -> {
+            level.placeAt(8);
+            level.enemies().forEach(SubmarineEnemy::die);
+        });
+        // Fired up from the top, so that it does not fall on the ground first
+        hold(ActionId.SUBMARINE_UP, true);
+        ticks(90);
+        hold(ActionId.SUBMARINE_FIRE, true);
+        ticks(2);
+        releaseAll();
+        float farthest = 0;
+        while (!level.torpedoes().isEmpty()) {
+            farthest = Math.max(farthest, level.torpedoes().get(0).x() - level.distance());
+            tick();
+        }
+        assertTrue(farthest > SubmarineLevel.VIEW_WIDTH - 1 && farthest <= SubmarineLevel.VIEW_WIDTH, "" + farthest);
+    }
+
+    @Test
+    void theLastHitsEndAfterTheDive() {
+        engine.run(() -> level.placeAt(96));
+        hold(ActionId.SUBMARINE_UP, true);
+        for (int i = 0; i < 600 && level.phase() != EDivePhase.RESULT; ++i)
+            tick();
+        hold(ActionId.SUBMARINE_UP, false);
+        assertEquals(EDivePhase.RESULT, level.phase());
+        assertTrue(level.safeSeconds() > 0);
+        engine.run(() -> level.boss().hit());
+        ticks(150);
+        assertEquals(0, level.safeSeconds());
+        assertFalse(level.boss().isHurt());
+    }
+
+    @Test
+    void placedInAWallTheSubmarineGoesThroughIt() {
+        engine.run(() -> level.placeAt(wallPlace() - 6));
+        assertTrue(level.safeSeconds() > 0);
+        ticks(100);
+        assertEquals(SubmarineLevel.LIVES, level.lives());
+    }
+
     // What the images at rest of the two surfaces need (SubmarineAcceptanceGLTest)
     @Test
     void everythingIsOnAWholePixelAtAnEvenPlace() {

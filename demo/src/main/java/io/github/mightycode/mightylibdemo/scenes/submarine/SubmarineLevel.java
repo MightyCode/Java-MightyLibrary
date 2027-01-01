@@ -18,8 +18,10 @@ import java.util.Random;
  */
 public final class SubmarineLevel {
     public static final int PPU = SubmarineRock.TILE;
+    /** Of the picture, in virtual pixels. */
+    public static final int WIDTH = 480, HEIGHT = 270;
     /** Of the view when it is not moved back. */
-    public static final float VIEW_WIDTH = 30, VIEW_HEIGHT = 16.875f;
+    public static final float VIEW_WIDTH = WIDTH / (float) PPU, VIEW_HEIGHT = HEIGHT / (float) PPU;
     /** Of the view, in units per second: 41.6 virtual pixels, never a whole number of them by tick. */
     public static final float SPEED = 2.6f;
     /** The distance of the view where the cave begins, where the large enemy comes, and where the dive ends. */
@@ -115,7 +117,8 @@ public final class SubmarineLevel {
         for (int x = 32; x < BOSS - 2; x += 4 + 2 * random.nextInt(2)) {
             boolean jellyfish = random.nextInt(5) < 2;
             boolean cave = x >= SubmarineRock.CAVE_LEFT - 2;
-            int free = cave ? rock.ceiling(x) + 2 : 3;
+            // The ceiling of the open water is above the view
+            int free = Math.max(3, rock.ceiling(x) + 2);
             int rows = cave ? rock.ground(x) - 1 - free : 10;
             int y = free + random.nextInt(rows);
             if (!SubmarineRock.isWall(x) && !SubmarineRock.isWall(x - 1))
@@ -130,7 +133,8 @@ public final class SubmarineLevel {
 
     /**
      * Places the dive at this distance, everything at its place, nothing shot yet: for the tests and the measures. At an
-     * even one, everything is on a whole virtual pixel.
+     * even one, everything is on a whole virtual pixel. In a wall of the cave, the submarine goes through it first, as
+     * after the loss of a life.
      */
     public void placeAt(float place) {
         start();
@@ -144,6 +148,8 @@ public final class SubmarineLevel {
         subY = (rock.ceiling(column) + rock.ground(column)) / 2;
         if (subY < TOP_LIMIT || rock.ceiling(column) < 0)
             subY = START_Y;
+        if (rock.touches(place + subX, subY, SUB_X, SUB_Y))
+            safe = SAFE_SECONDS;
         hold();
         phases.go(place < BOSS ? EDivePhase.DIVE : EDivePhase.BOSS);
     }
@@ -159,14 +165,14 @@ public final class SubmarineLevel {
 
     private void still(float seconds) {
         hold();
+        fade(seconds);
         updateBlasts(seconds);
     }
 
     private void dive(float seconds) {
         hold();
         distance = Math.min(END, distance + SPEED * seconds);
-        safe = Math.max(0, safe - seconds);
-        boss.update(seconds);
+        fade(seconds);
         steer(seconds);
         moveTorpedoes(seconds);
         if (phases.is(EDivePhase.BOSS))
@@ -174,12 +180,28 @@ public final class SubmarineLevel {
         moveSpits(seconds);
         updateBlasts(seconds);
         meet();
-        rock.forgetBefore(distance - 1);
+        // Shaken, the view shows a little more than its side
+        rock.forgetBefore(viewMiddle() - viewHalfWidth() - 1);
 
         if (lives == 0 || distance >= END || !boss.isAlive())
             phases.go(EDivePhase.RESULT);
         else if (distance >= BOSS && phases.is(EDivePhase.DIVE))
             phases.go(EDivePhase.BOSS);
+    }
+
+    // What is seen of the last hits: it ends after the dive too
+    private void fade(float seconds) {
+        safe = Math.max(0, safe - seconds);
+        boss.update(seconds);
+    }
+
+    private float viewMiddle() {
+        return distance + VIEW_WIDTH / 2;
+    }
+
+    // Wider when it moves back
+    private float viewHalfWidth() {
+        return VIEW_WIDTH / 2 / zoom();
     }
 
     private void steer(float seconds) {
@@ -204,7 +226,8 @@ public final class SubmarineLevel {
             SubmarineMover torpedo = torpedoes.get(i);
             torpedo.speedY += TORPEDO_FALL * seconds;
             torpedo.move(seconds);
-            if (torpedo.x() > distance + VIEW_WIDTH + 6 || torpedo.y() > VIEW_HEIGHT + 3)
+            // Nothing is hit out of the view
+            if (torpedo.x() > viewMiddle() + viewHalfWidth() || torpedo.y() > VIEW_HEIGHT + 3)
                 torpedoes.remove(i);
             else if (explodes(torpedo.x(), torpedo.y()))
                 torpedoes.remove(i);
@@ -311,6 +334,11 @@ public final class SubmarineLevel {
 
     public EDivePhase phase() {
         return phases.current();
+    }
+
+    /** Since the phase began, in seconds. */
+    public double phaseSeconds() {
+        return phases.elapsed();
     }
 
     /** The place of the left side of the view, not moved back: what the dive has gone by. */

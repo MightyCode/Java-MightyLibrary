@@ -6,8 +6,8 @@ package io.github.mightycode.mightylibdemo.scenes.submarine;
  */
 public final class SubmarineBoss {
     static final int STRENGTH = 12;
-    /** Its size, and half the sides of the box it is hit in. */
-    public static final float WIDTH = 5, HEIGHT = 4;
+    static final float WIDTH = 5;
+    // Half the sides of the box it is hit in
     private static final float REACH_X = 1.9f, REACH_Y = 1.4f;
     // Of its center from the left of the view, once it goes with the view
     private static final float PLACE = 24;

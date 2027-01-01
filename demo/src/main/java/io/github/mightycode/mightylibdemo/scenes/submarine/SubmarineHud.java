@@ -18,7 +18,7 @@ import org.joml.Vector2f;
 public final class SubmarineHud {
     /** Of the texts and of the menus: the size the font is drawn at. */
     static final int SIZE = 16;
-    private static final int WIDTH = 480, HEIGHT = 270, MARGIN = 8;
+    private static final int WIDTH = SubmarineLevel.WIDTH, MARGIN = 8;
     private static final Color4f SHADE = new Color4f(0, 0, 0, 0.6f);
     private static final Color4f STRENGTH = new Color4f(0.95f, 0.35f, 0.4f, 1f);
 
@@ -39,7 +39,7 @@ public final class SubmarineHud {
         shade = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
         shade.setReferenceCamera(screen);
         shade.setColorMode(SHADE);
-        shade.setSizePix(WIDTH, HEIGHT);
+        shade.setSizePix(WIDTH, SubmarineLevel.HEIGHT);
     }
 
     private static Text text(Camera2D screen, EDirection reference, ETextAlignment alignment, int x, int y) {

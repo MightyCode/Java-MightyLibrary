@@ -53,7 +53,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
  * Check: python tools/scenario.py "scene Submarine2D" wait-loaded "?window" "window surface window" "?window"
  */
 public class Submarine2D extends Scene {
-    public static final int WIDTH = 480, HEIGHT = 270;
+    public static final int WIDTH = SubmarineLevel.WIDTH, HEIGHT = SubmarineLevel.HEIGHT;
 
     static final SceneArguments ARGUMENTS = SceneArguments.create()
             .optional("distance", Arguments.integer(0, (int) SubmarineLevel.END), "Where the dive begins, 0 by default");
@@ -110,7 +110,8 @@ public class Submarine2D extends Scene {
                         demoHelp.key(GLFW_KEY_SPACE) + " held or SOUTH fires: a torpedo digs the rock",
                         demoHelp.key(GLFW_KEY_ESCAPE) + " or BACK pauses, and " + demoHelp.key(GLFW_KEY_SPACE) + " or "
                                 + demoHelp.key(GLFW_KEY_ENTER) + " chooses in the menus")
-                .commands("scene Submarine2D 96 (the dive begins in the cave)", "option set demo:submarine.smooth_scrolling true", "window surface window",
+                .commands("scene Submarine2D 96 (the dive begins in the cave)",
+                        "option set demo:submarine.smooth_scrolling true", "window surface window",
                         "tweak set demo:submarine.window_factor 4", "stats");
 
         setClearColor(0.02f, 0.08f, 0.16f);
@@ -216,6 +217,9 @@ public class Submarine2D extends Scene {
             displayBefore = context().getDisplay();
         context().setDisplay(factor == 0 ? displayBefore : displayBefore.copy().setMode(EWindowMode.WINDOWED)
                 .setWindowedSize(WIDTH * factor, HEIGHT * factor));
+        // The window is the one of the player again, who may change it
+        if (factor == 0)
+            displayBefore = null;
     }
 
     private void pause(boolean paused) {

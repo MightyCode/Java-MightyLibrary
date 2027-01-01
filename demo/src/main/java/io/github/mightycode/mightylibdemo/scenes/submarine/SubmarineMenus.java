@@ -31,7 +31,9 @@ public final class SubmarineMenus {
         void leave();
     }
 
-    private static final int CENTER = 240, TOP = 120, SPACING = 24;
+    private static final int CENTER = SubmarineLevel.WIDTH / 2, TOP = 120, SPACING = 24;
+    // The fire key also validates: a player who still shoots sees the result first
+    private static final double RESULT_ALONE_SECONDS = 0.5;
     private static final Color4f SELECTED = new Color4f(1f, 0.85f, 0.35f, 1f);
 
     private final WindowContext context;
@@ -75,7 +77,8 @@ public final class SubmarineMenus {
 
     /** Shows the menu of the pause or of the result, on its first entry when it opens, and runs the entry validated. */
     public void update(SubmarineLevel level, boolean paused, boolean smooth) {
-        TextMenu menu = paused ? pause : level.phase() == EDivePhase.RESULT ? result : null;
+        boolean over = level.phase() == EDivePhase.RESULT && level.phaseSeconds() >= RESULT_ALONE_SECONDS;
+        TextMenu menu = paused ? pause : over ? result : null;
         if (menu != shown) {
             shown = menu;
             if (menu != null)

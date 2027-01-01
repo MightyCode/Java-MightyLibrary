@@ -37,7 +37,6 @@ import java.util.Set;
  * started, then {@link #display}. Main thread.
  */
 public final class SubmarineField {
-    private static final int WIDTH = 480, HEIGHT = 270;
     private static final int PPU = SubmarineLevel.PPU;
     // Of the view: at a distance of a multiple of 8 virtual pixels, the three are on a whole one
     private static final String[] BACKGROUNDS = {"submarineFar", "submarineMiddle", "submarineNear"};
@@ -111,7 +110,7 @@ public final class SubmarineField {
             backgrounds[i] = new RepeatedImageRenderer(EngineResources.TEXTURE_2D);
             backgrounds[i].setReferenceCamera(screen);
             backgrounds[i].setMainTextureChannel(BACKGROUNDS[i]);
-            backgrounds[i].setSize(WIDTH, HEIGHT).setLightReception(ELightReception2D.AMBIENT);
+            backgrounds[i].setSize(SubmarineLevel.WIDTH, SubmarineLevel.HEIGHT).setLightReception(ELightReception2D.AMBIENT);
         }
         jellyfish.setGlow(GLOW);
         torpedo.setGlow(GLOW);
