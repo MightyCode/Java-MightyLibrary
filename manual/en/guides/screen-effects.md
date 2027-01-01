@@ -41,7 +41,7 @@ call, the chain is applied at the end of the surface, interface included.
 Every effect also has an `intensity`, from 0 to 1. For an option of accessibility, multiply it by the choice of the
 player.
 
-The effects work in pixels of the view, at its virtual size: a blur of 4 pixels looks the same in every window.
+The effects count in virtual pixels, those of the view: a blur of 4 pixels looks the same in every window.
 
 ## Make the lights glow
 
@@ -175,9 +175,8 @@ the effect needs surfaces of its own, and each pass says where it reads and wher
 [[example:AmbianceRoom#routed]]
 
 [[api:ScreenEffect2D#surface|surface]] declares a surface by its scale, a part of the size of the view in virtual pixels.
-The engine makes
-it before the first pass that writes in it, follows the size of the view and frees it with the chain. It keeps its content
-from a frame to the next one, so an effect can also use what it drew before.
+The engine makes it before the first pass that writes in it, follows the size of the view and frees it with the chain. It
+keeps its content from a frame to the next one, so an effect can also use what it drew before.
 
 [[api:ScreenEffect2D#route|route]] is asked for each pass, and fills its [[api:ScreenEffectRoute]]:
 
@@ -229,4 +228,4 @@ all.
 
 - [Tweakable values](tweak-values.md): find the right numbers while the game runs.
 - [2D lighting and shadows](lighting-2d.md): light the world before the effects change its image.
-- [Pixel-perfect display](pixel-perfect-display.md): the virtual size the effects work at.
+- [Pixel-perfect display](pixel-perfect-display.md): the virtual pixels the effects count in.
