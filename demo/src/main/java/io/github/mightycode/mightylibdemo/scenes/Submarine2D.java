@@ -259,8 +259,9 @@ public class Submarine2D extends Scene {
         if (field.shows(ESubmarineElement.HUD)) {
             hud.display(menus.shown() != null);
             menus.display();
-            demoHelp.display();
         }
+        if (field.shows(ESubmarineElement.HELP))
+            demoHelp.display();
         setAndDisplayRealScene();
     }
 

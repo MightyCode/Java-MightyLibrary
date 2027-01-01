@@ -316,6 +316,11 @@ public final class SubmarineField {
         shown = EnumSet.copyOf(elements);
     }
 
+    /** Where the last frame was between its two ticks: a frame alone knows it. */
+    public float drawnPart() {
+        return part;
+    }
+
     public boolean shows(ESubmarineElement element) {
         return shown.contains(element);
     }
