@@ -1,0 +1,36 @@
+{
+    "batchs": [
+        {
+            "type": "TextureData",
+            "files": [
+                "submarineShip",
+                "submarineTorpedo",
+                "submarineMine",
+                "submarineJelly",
+                "submarineBoss",
+                "submarineBlast",
+                "submarineBubble",
+                "submarineLamp",
+                "submarineFar",
+                "submarineMiddle",
+                "submarineNear"
+            ],
+            "regex": []
+        },
+        {
+            "type": "TileSet",
+            "files": [
+                "submarineTiles"
+            ],
+            "regex": []
+        },
+        {
+            "type": "SoundData",
+            "files": [
+                "menumove",
+                "menuvalidate"
+            ],
+            "regex": []
+        }
+    ]
+}

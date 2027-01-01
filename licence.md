@@ -105,6 +105,7 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 | `cubemaps/sky/*` | généré par programme pour le projet (`tools/generate_skybox.py`) | aucune |
 | `layered/hero/*` | généré par programme pour le projet (`tools/generate_layers.py`) | aucune |
 | `textures/world/throwClouds.png` et `throwEarth.png` (nuages et terre de `Throw2D`) | généré par programme pour le projet (`tools/generate_throw_images.py`) | aucune |
+| `textures/world/submarine*.png` (sous-marin, ennemis, roche et fonds de `Submarine2D`) | généré par programme pour le projet (`tools/generate_submarine_images.py`) | aucune |
 | `textures/world/greenhouseBeds.png` (cases de `Greenhouse2D`) | généré par programme pour le projet (`tools/generate_greenhouse_images.py`) | aucune |
 | `textures/world/factoryTiles.png` (atelier de `LuaScripts2D`) | généré par programme pour le projet (`tools/generate_factory_tiles.py`) | aucune |
 | `textures/world/entitiesSky.png` (ciel des salles de `JavaPlatformer2D`) | généré par programme pour le projet (`tools/generate_sky.py`) | aucune |
