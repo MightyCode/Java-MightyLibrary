@@ -102,3 +102,32 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/strokes-virtual-pixels`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** (branche `feature/strokes-virtual-pixels`, un commit par étape) :
+1. `EStrokeUnit.SCREEN_PIXELS` renommé `VIRTUAL_PIXELS`.
+2. `k` donné avec le viewport (`GLContext.setViewport(…, k)`, `viewportScale()`, `SavedViewport`), envoyé dans `mlPixelScale`.
+3. Formes et culling : largeur et tirets × `k` dans les shaders, `ShapeStroke`, `StrokeBuild` et `ShapeCullBounds` ; `ViewCullBounds.pixelsPerVirtualPixel()` public.
+4. SVG en vectoriel : géométrie construite pour `k` (marge, rognage, trait découpé), dans la clé du cache seulement pour un fichier qui a un `non-scaling-stroke`.
+5. SVG en texture : `k` dans la clé de l'image, 1 pour une taille fixe.
+6. Docs, Javadoc, manuel, note pour Historia (non commitée, comme les précédentes du même fichier).
+
+**Écarts au plan** :
+- Tests GL des images SVG dans `FineSurfaceStrokeGLTest` (`k` = 3) plutôt que dans `SVGTextureGLTest` à `k` = 2 : la surface fine y est déjà réglée.
+- Une région rognée attend une référence du même `k` (sa boîte contient le trait découpé), et un SVG hors de la vue demande la géométrie de son `k` : sans cela, il resterait éliminé avec la portée de l'ancien. Non prévu par le plan, même règle que D7.
+- `svg cache` montre les pixels par pixel virtuel d'un niveau quand ils ne valent pas 1.
+
+**Bugs relevés, antérieurs et non corrigés** (`docs/limites.md`, « Chemins vectoriels », tests `@Disabled` de `FineSurfaceStrokeGLTest`) :
+- `RoundedRectangleRenderer` : coin bas gauche arrondi d'une unité par défaut (`new Vector4f()` a `w` = 1).
+- Bouts plats d'une ligne semi-transparente sans lissage : un demi-pixel trop longs.
+- Limite existante précisée : un `non-scaling-stroke` découpé a la largeur de son niveau de détail, jusqu'à deux fois plus fin ou plus épais en image qu'en vectoriel (déjà à `k` = 1).
+
+**Vérifié, sur `a840e42e2`** (le commit qui suit ne change que ce bilan) :
+- Suite complète `mvn -o test` (`-T 1C`) : 7 795 tests, 0 échec, 38 ignorés, dont les 2 des bugs relevés.
+- `manual.py build` : réussi, anglais et français.
+- `scenario.py` sur `Vector2D`, à `k` = 1 (écran secondaire) puis à `k` = 2 (écran principal, 2560 × 1440, `--monitor primary`, `window mode borderless`) : 0 erreur, aucune fuite (`leakcheck`) ; `svg cache` montre une géométrie à 2 pixels par pixel virtuel pour `clips.svg` et `outline.svg`. Captures `VIRTUAL` et `WINDOW` comparées : 2 % des pixels (zone `strokes`) et 0,6 % (zone `svg`) changent nettement, luminosité moyenne égale à 0,3 niveau sur 255 près. L'égalité des largeurs est prouvée par `FineSurfaceStrokeGLTest`, pas par ces captures.
+- Références d'images : inchangées.
+
+**À vérifier à la main** : `Vector2D` sur un écran d'au moins 2560 × 1440, `window scale integer`, zones `strokes`, `svg` et `svg-texture`, `window surface virtual` puis `window surface window` : mêmes largeurs, bords plus fins.
+
+**Reste** : relecture et PR (discussion B, `/pr-ml`).
