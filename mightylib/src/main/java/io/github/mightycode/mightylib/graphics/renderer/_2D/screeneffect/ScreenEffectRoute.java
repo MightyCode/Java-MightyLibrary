@@ -11,8 +11,11 @@ import java.util.Objects;
  * ({@link ScreenEffect2D#route}). Left as given, the pass reads the result of the previous one (the image given to
  * the effect for its first pass) and writes the image of the chain. An effect that routes a pass writes the image of
  * the chain in its last pass alone, without mixing, and each earlier pass into a work surface: the image given to it
- * can be read until then. No pass reads the surface it writes. A route that breaks these rules is an error in the
- * log, once, and the effect is skipped. Kept by the chain: not to be held after the hook.
+ * can be read until then. No pass reads the surface it writes. On a surface as fine as its window
+ * (ESurfaceResolution.WINDOW), a pass that writes into a work surface reads the image given to the effect and the glow
+ * of the view reduced to one pixel per virtual pixel, as on a surface of the virtual size, unless it asks for the fine
+ * ones ({@link #readFine}); the pass that writes the image of the chain reads the fine ones. A route that breaks these
+ * rules is an error in the log, once, and the effect is skipped. Kept by the chain: not to be held after the hook.
  */
 public final class ScreenEffectRoute {
     // The image read: a work surface, or null with readsInput (the image given to the effect) or without (the default)
@@ -22,6 +25,7 @@ public final class ScreenEffectRoute {
     private ScreenEffectSurface target;
     private EBlendMode blendMode = EBlendMode.NONE;
     private boolean routed;
+    private boolean fine;
 
     // The images read besides: the sampler, its unit and the surface (null: the image given to the effect)
     private String[] uniforms = new String[2];
@@ -46,6 +50,18 @@ public final class ScreenEffectRoute {
         source = Objects.requireNonNull(surface, "surface");
         readsInput = false;
         routed = true;
+        return this;
+    }
+
+    /**
+     * The pass reads the image given to the effect and the glow of the view with all their pixels, even when it writes
+     * into a work surface: for a shader that must see each of them (a threshold) and that reduces them itself, a virtual
+     * pixel holding {@link ScreenEffect2D#pixelScale} of them along each side (mlTexelSize is the size of a virtual
+     * pixel, screenPixel() of utils/screenEffect.glsl the size of one of them). Changes nothing where the surface of the
+     * view has the virtual size.
+     */
+    public ScreenEffectRoute readFine() {
+        fine = true;
         return this;
     }
 
@@ -85,10 +101,10 @@ public final class ScreenEffectRoute {
     }
 
     /**
-     * The pass reads the glow the draws of the view gave (Material.setGlow), linear, at the size of the view and above
-     * 1 where it is strong, besides the image it reads: a sampler of its shader (screenAt of utils/screenEffect.glsl
-     * reads it) on this texture unit, one a Material takes (Material.setTextureChannel) that neither another image of
-     * the pass nor a table of the effect uses. Read only where the uniform mlHasGlow is true. For an effect whose
+     * The pass reads the glow the draws of the view gave (Material.setGlow), linear and above 1 where it is strong,
+     * besides the image it reads: a sampler of its shader (screenAt of utils/screenEffect.glsl reads it) on this texture
+     * unit, one a Material takes (Material.setTextureChannel) that neither another image of the pass nor a table of the
+     * effect uses. Read only where the uniform mlHasGlow is true. For an effect whose
      * {@link ScreenEffect2D#readsGlow} is true.
      */
     public ScreenEffectRoute addGlow(String uniform, int unit) {
@@ -121,6 +137,7 @@ public final class ScreenEffectRoute {
         target = null;
         blendMode = EBlendMode.NONE;
         routed = false;
+        fine = false;
         for (int i = 0; i < imageCount; ++i) {
             uniforms[i] = null;
             images[i] = null;
@@ -147,6 +164,30 @@ public final class ScreenEffectRoute {
     // Null for the image of the chain
     ScreenEffectSurface target() {
         return target;
+    }
+
+    // Reads the image given to the effect and the glow as fine as they are, whatever it writes
+    boolean isFine() {
+        return fine;
+    }
+
+    // The image given to the effect is one of those read, once the source is resolved
+    boolean readsGiven() {
+        if (source == null)
+            return true;
+        for (int i = 0; i < imageCount; ++i) {
+            if (images[i] == null && !glows[i])
+                return true;
+        }
+        return false;
+    }
+
+    boolean readsGlow() {
+        for (int i = 0; i < imageCount; ++i) {
+            if (glows[i])
+                return true;
+        }
+        return false;
     }
 
     EBlendMode blendMode() {

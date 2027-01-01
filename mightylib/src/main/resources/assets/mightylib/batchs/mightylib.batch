@@ -50,6 +50,7 @@
                 "coloredText",
                 "postProcessing",
                 "screenCopy",
+                "screenReduce",
                 "screenInvert",
                 "screenVignette",
                 "screenVeil",

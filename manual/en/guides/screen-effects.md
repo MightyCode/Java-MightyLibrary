@@ -41,7 +41,7 @@ call, the chain is applied at the end of the surface, interface included.
 Every effect also has an `intensity`, from 0 to 1. For an option of accessibility, multiply it by the choice of the
 player.
 
-The effects work in pixels of the view, at its virtual size: a blur of 4 pixels looks the same in every window.
+The effects count in virtual pixels, those of the view: a blur of 4 pixels looks the same in every window.
 
 ## Make the lights glow
 
@@ -174,9 +174,9 @@ the effect needs surfaces of its own, and each pass says where it reads and wher
 
 [[example:AmbianceRoom#routed]]
 
-[[api:ScreenEffect2D#surface|surface]] declares a surface by its scale, a part of the size of the view. The engine makes
-it before the first pass that writes in it, follows the size of the view and frees it with the chain. It keeps its content
-from a frame to the next one, so an effect can also use what it drew before.
+[[api:ScreenEffect2D#surface|surface]] declares a surface by its scale, a part of the size of the view in virtual pixels.
+The engine makes it before the first pass that writes in it, follows the size of the view and frees it with the chain. It
+keeps its content from a frame to the next one, so an effect can also use what it drew before.
 
 [[api:ScreenEffect2D#route|route]] is asked for each pass, and fills its [[api:ScreenEffectRoute]]:
 
@@ -188,16 +188,33 @@ from a frame to the next one, so an effect can also use what it drew before.
 | `addImage(uniform, unit, surface)` | its shader reads this surface too | |
 | `addInput(uniform, unit)` | its shader reads the image the effect received too | |
 | `setBlendMode(mode)` | mixes with what the surface holds | it replaces it |
+| `readFine()` | reads every pixel of a [fine surface](#on-a-surface-as-fine-as-the-window) | a pass that writes in a surface reads one per virtual pixel |
 
 The last pass always writes the image of the chain: do not give it a surface nor a blend mode. A pass cannot read the
 surface it writes in. Give each image added its own texture unit, from 1 and not one of a table of the effect. A route
 that breaks a rule is reported once in the log, and the effect is skipped.
 
 One shader does all the passes: `mlPass` is the number of the pass, `mlPassCount` how many there are, and
-`mlTexelSize` the size of a pixel of the image read. Read an image added by the route with `screenAt`, which converts
-its colors as `screenIn` does:
+`mlTexelSize` the size of a virtual pixel in the image read. Read an image added by the route with `screenAt`, which
+converts its colors as `screenIn` does:
 
 [[example:assets/ambiance/shaders/ambiance/dreamF.glsl]]
+
+## On a surface as fine as the window
+
+A game may draw on a surface [as fine as its window](pixel-perfect-display.md#scrolling-by-screen-pixels), several of its
+pixels in each virtual pixel. Your effects keep their look there without a change, as long as they count in
+`mlTexelSize`: a blur of 4 pixels is a blur of 4 virtual pixels.
+
+- **The work surfaces** keep their size. The passes that write in them read the image reduced to one pixel per virtual
+  pixel, as if the surface were the small one; the last pass reads the fine image, and keeps it sharp.
+- **What moves the image** moves it by a whole number of pixels: multiples of `mlTexelSize`, or of `screenPixel()`, the
+  size of one pixel of the image read, for a movement as fine as the screen. [[api:ShakeEffect2D]] does the latter.
+- **What depends on a row or a column** takes the whole virtual pixel, as the haze above with `floor`: otherwise a wave
+  cuts the large pixels of your art.
+- **What must see each pixel** before a mean, as the threshold of a glow does, asks for the fine image with `readFine()`,
+  and reduces it itself: [[api:ScreenEffect2D#pixelScale|pixelScale()]] gives the pixels of a virtual pixel along each
+  side.
 
 ## Look at it while it runs
 
@@ -211,4 +228,4 @@ all.
 
 - [Tweakable values](tweak-values.md): find the right numbers while the game runs.
 - [2D lighting and shadows](lighting-2d.md): light the world before the effects change its image.
-- [Pixel-perfect display](pixel-perfect-display.md): the virtual size the effects work at.
+- [Pixel-perfect display](pixel-perfect-display.md): the virtual pixels the effects count in.

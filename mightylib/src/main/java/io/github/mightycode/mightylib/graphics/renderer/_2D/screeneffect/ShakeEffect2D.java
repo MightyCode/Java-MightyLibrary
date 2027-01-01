@@ -7,9 +7,10 @@ import org.joml.Vector2f;
 import java.util.Objects;
 
 /**
- * Moves the whole image by the offset of a {@link Shaking2D}, in whole pixels of the view; the pixels of its edges
- * fill what the move uncovers. Unlike the shake of a camera (ShakeCamera2DComponent), it also moves what no camera
- * follows. Its intensity multiplies the offset. Skipped while the image does not move.
+ * Moves the whole image by the offset of a {@link Shaking2D}, in pixels of the view, rounded to a whole pixel of its
+ * surface (finer than a virtual one with ESurfaceResolution.WINDOW); the pixels of its edges fill what the move
+ * uncovers. Unlike the shake of a camera (ShakeCamera2DComponent), it also moves what no camera follows. Its intensity
+ * multiplies the offset. Skipped while the image does not move.
  */
 public final class ShakeEffect2D extends ScreenEffect2D {
     /** The name of the effect in a chain, unless another one is given. */
@@ -75,7 +76,8 @@ public final class ShakeEffect2D extends ScreenEffect2D {
 
     @Override
     protected int passes() {
-        return Math.round(offset.get(0) * getIntensity()) == 0 && Math.round(offset.get(1) * getIntensity()) == 0
-                ? 0 : 1;
+        // As its shader rounds it: to a pixel of the image
+        float scale = getIntensity() * pixelScale();
+        return Math.round(offset.get(0) * scale) == 0 && Math.round(offset.get(1) * scale) == 0 ? 0 : 1;
     }
 }

@@ -1,7 +1,10 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.main.Window;
+import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.DataType;
@@ -349,6 +352,108 @@ class SceneTransitionGLTest {
             runner.engine().run(() -> window.setSize(size.x, size.y));
             runner.frames(2);
         }
+    }
+
+    // Virtual pixels of their own color on red, each in its block of window pixels
+    private static final class PixelsScene extends Scene {
+        static final int WIDTH = 240, HEIGHT = 135;
+
+        // From the top left: the corners, and every other pixel of a row
+        static int rgbAt(int x, int y) {
+            if (y == 0 && x == 0)
+                return GREEN;
+            if (y == 0 && x == WIDTH - 1)
+                return BLUE;
+            if (y == HEIGHT - 1 && (x == 0 || x == WIDTH - 1))
+                return YELLOW;
+            return y == 50 && x % 2 == 1 ? GREEN : RED;
+        }
+
+        @Override
+        public void display() {
+            setVirtualScene();
+            setClearColor(color(RED));
+            clear();
+            for (int y = 0; y < HEIGHT; ++y) {
+                // The rows that hold something else
+                if (y != 0 && y != 50 && y != HEIGHT - 1)
+                    continue;
+                for (int x = 0; x < WIDTH; ++x) {
+                    if (rgbAt(x, y) == RED)
+                        continue;
+                    setScissor(x, HEIGHT - 1 - y, 1, 1);
+                    setClearColor(color(rgbAt(x, y)));
+                    clear();
+                }
+            }
+            clearScissor();
+            setAndDisplayRealScene();
+        }
+
+        // The image in blocks of this side in the middle of the window, black around
+        static void assertShown(CapturedImage image, int side, String when) {
+            int left = (image.width() - WIDTH * side) / 2, top = (image.height() - HEIGHT * side) / 2;
+            for (int y = 0; y < image.height(); ++y) {
+                for (int x = 0; x < image.width(); ++x) {
+                    boolean in = x >= left && x < left + WIDTH * side && y >= top && y < top + HEIGHT * side;
+                    int expected = in ? rgbAt((x - left) / side, (y - top) / side) : 0;
+                    if (image.rgb(x, y) != expected)
+                        fail(when + ", at " + x + "," + y + ": " + Integer.toHexString(image.rgb(x, y)) + " instead of "
+                                + Integer.toHexString(expected));
+                }
+            }
+        }
+    }
+
+    // A surface as fine as the window it was drawn for, the window another one since: the same image, at the scale and
+    // at the place of the window now
+    @Test
+    void theLastImageOfAFineSurfaceFollowsTheWindow(SceneRunner runner) {
+        displayed(runner, () -> scene(RED, false));
+        WindowContext window = runner.scene().context();
+        Vector2i size = window.getWindow().getInfo().getSizeCopy();
+        EScaleMode mode = window.getWindow().getInfo().getScaleMode();
+        Vector2i virtual = new Vector2i(window.getWindow().getInfo().getVirtualSizeRef());
+        runner.engine().run(() -> window.getWindow().setVirtualSize(PixelsScene.WIDTH, PixelsScene.HEIGHT));
+        window.setScaleMode(EScaleMode.INTEGER);
+        try {
+            // The blocks when the scene is left, then while the next one loads
+            int[][] sides = {{2, 3}, {3, 2}, {2, 2}};
+            for (int[] side : sides) {
+                for (ESurfaceResolution resolution : ESurfaceResolution.values()) {
+                    window.setSurfaceResolution(resolution);
+                    resize(runner, window, side[0]);
+                    make(runner, PixelsScene::new);
+                    runner.untilLoaded().frames(2);
+                    String when = resolution + ", " + side[0] + " then " + side[1];
+                    PixelsScene.assertShown(runner.capture(), side[0], when + ": the scene");
+
+                    ColorScene next = make(runner, () -> new ColorScene(GREEN, true, () -> null));
+                    window.setSurfaceResolution(resolution == ESurfaceResolution.WINDOW ? ESurfaceResolution.VIRTUAL
+                            : ESurfaceResolution.WINDOW);
+                    resize(runner, window, side[1]);
+                    PixelsScene.assertShown(runner.capture(), side[1], when + ": its last image");
+                    next.gate.open();
+                    runner.untilLoaded().frames(2);
+                    assertEquals(GREEN, shown(runner));
+                }
+            }
+        } finally {
+            window.setSurfaceResolution(ESurfaceResolution.VIRTUAL);
+            window.setScaleMode(mode);
+            runner.engine().run(() -> {
+                window.getWindow().setVirtualSize(virtual.x, virtual.y);
+                window.getWindow().setSize(size.x, size.y);
+            });
+            runner.frames(2);
+        }
+    }
+
+    // Room for blocks of this side and a border on each side
+    private static void resize(SceneRunner runner, WindowContext window, int side) {
+        runner.engine().run(() -> window.getWindow().setSize(PixelsScene.WIDTH * side + 40,
+                PixelsScene.HEIGHT * side + 30));
+        runner.frames(2);
     }
 
     // A scene left while it loads was never displayed: the image before it stays, and the delay starts again

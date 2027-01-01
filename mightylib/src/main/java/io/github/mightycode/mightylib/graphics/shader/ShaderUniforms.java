@@ -52,9 +52,9 @@ public final class ShaderUniforms {
     public static final String CONTRAST = "mlContrast";
     /**
      * Values every pass of a full screen effect receives when its shader has them (utils/screenEffect.glsl): the
-     * intensity of the effect from 0 to 1 (float), the size of a texel of the image read (vec2), the index of the
-     * pass in the effect and the number of its passes (int), and whether the effect works on sRGB encoded colors
-     * (bool).
+     * intensity of the effect from 0 to 1 (float), the size of a virtual pixel in the image read, in texture
+     * coordinates (vec2), the index of the pass in the effect and the number of its passes (int), and whether the effect
+     * works on sRGB encoded colors (bool).
      */
     public static final String SCREEN_INTENSITY = "mlIntensity";
     public static final String SCREEN_TEXEL_SIZE = "mlTexelSize";

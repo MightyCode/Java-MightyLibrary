@@ -5,10 +5,13 @@ import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.GLStateCache;
 import io.github.mightycode.mightylib.graphics.internal.SavedViewport;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.EFrameBufferFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.internal.GlowImage;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.internal.ScreenEffectAccess;
 import io.github.mightycode.mightylib.graphics.renderer.internal.FullScreenPass;
+import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.graphics.utils.GpuTimer;
@@ -27,10 +30,11 @@ import java.util.function.Predicate;
 
 /**
  * The chain of full screen effects of a view (Scene.enableScreenEffects2D): its effects are applied to the image of
- * the surface of the view, one after the other in the order of the list, at the size of that surface. Applied when
- * the view ends drawing its surface, over everything; a view that calls {@link #apply} earlier in its frame (after
- * its world, before its interface) keeps what it draws afterwards out of the effects. An empty chain, or one whose
- * effects are all skipped, costs nothing: no surface, no pass. Main thread.
+ * the surface of the view, one after the other in the order of the list, at the size of that surface; what they count
+ * in pixels is in virtual pixels, even on a surface as fine as its window (ESurfaceResolution.WINDOW). Applied when the
+ * view ends drawing its surface, over everything; a view that calls {@link #apply} earlier in its frame (after its
+ * world, before its interface) keeps what it draws afterwards out of the effects. An empty chain, or one whose effects
+ * are all skipped, costs nothing: no surface, no pass. Main thread.
  */
 public final class ScreenEffects2D {
     static {
@@ -54,6 +58,12 @@ public final class ScreenEffects2D {
     private FrameBuffer second;
     // Copies the result of a single pass back into the surface of the view
     private FullScreenPass copy;
+    // The image given to an effect and what glows, reduced to one pixel per virtual pixel: made at the first frame whose
+    // work surfaces read them from a surface finer than that
+    private FrameBuffer reducedInput;
+    private FrameBuffer reducedGlow;
+    private FullScreenPass reduction;
+    private final ShaderValue reductionScale = new ShaderValue("mlReduceScale", Integer.class, 1);
     // What the draws of the view give as glowing, made when one does and an effect reads it
     private final GlowImage glow;
     private boolean lastGlow;
@@ -226,7 +236,10 @@ public final class ScreenEffects2D {
         }
     }
 
-    /** Passes drawn the last time the chain was applied, the copy of a single pass included: 0 when it cost nothing. */
+    /**
+     * Passes drawn the last time the chain was applied, the copy of a single pass and the reductions of a fine surface
+     * to virtual pixels ({@link ScreenEffectRoute#readFine}) included: 0 when it cost nothing.
+     */
     public int lastPasses() {
         return lastPasses;
     }
@@ -265,10 +278,6 @@ public final class ScreenEffects2D {
         return glow.isOpen();
     }
 
-    GlowImage glow() {
-        return glow;
-    }
-
     private void run(boolean reads) {
         // The effects ask whether something glows before their passes: the draws waiting may be the ones that do
         if (reads)
@@ -291,7 +300,9 @@ public final class ScreenEffects2D {
         long start = System.nanoTime();
         applying = true;
         try {
-            int count = passes.build(effects, ready, surface.getWidth(), surface.getHeight());
+            // The surface of the view is bound: its viewport says how many of its pixels a virtual pixel holds
+            int scale = GLContext.current().viewportScale();
+            int count = passes.build(effects, ready, surface.getWidth() / scale, surface.getHeight() / scale, scale);
             if (count == 0)
                 return;
 
@@ -299,6 +310,8 @@ public final class ScreenEffects2D {
             GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
             ensureSurfaces(passes.surfaces());
             if (passes.copies() > 0 && !copyReady())
+                return;
+            if (reduces(count) && !reductionReady(scale))
                 return;
 
             GLStateCache state = GLContext.currentState();
@@ -310,6 +323,7 @@ public final class ScreenEffects2D {
 
             FrameBuffer bound = null;
             int filter = surface.getFilter();
+            int reductions = 0;
             try {
                 // Nearest in a window scaled by a whole number: read as the surfaces of the chain, so that an effect
                 // that reads between two pixels draws the same image wherever it is in the chain
@@ -322,22 +336,41 @@ public final class ScreenEffects2D {
                     FrameBuffer input = surfaceOf(passes.input(i));
                     FrameBuffer target = route.target() == null ? surfaceOf(passes.target(i))
                             : route.target().buffer();
+                    FrameBuffer given = input;
+                    if (passes.readsReducedInput(i)) {
+                        if (passes.reducesInput(i)) {
+                            reducedInput = ensureReduced(reducedInput, scale, surface.getFormat());
+                            reduce(input, reducedInput);
+                            ++reductions;
+                        }
+                        given = reducedInput;
+                    }
+                    IRenderTextureBindable glowing = glow;
+                    if (glow.isOpen() && passes.readsReducedGlow(i)) {
+                        if (passes.reducesGlow(i)) {
+                            reducedGlow = ensureReduced(reducedGlow, scale, EFrameBufferFormat.RGBA16F);
+                            reduce(glow, reducedGlow);
+                            ++reductions;
+                        }
+                        glowing = reducedGlow;
+                    }
                     // The last pass writes into the surface of the view, bound: its depth and its stencil are not
                     // touched
                     if (target != surface) {
                         target.bindFrameBuffer();
                         bound = target;
                     }
-                    GLContext.setViewport(0, 0, target.getWidth(), target.getHeight());
-                    passes.effect(i).draw(passes.index(i), route.source() == null ? input : route.source().buffer(),
-                            input, route);
+                    GLContext.setViewport(0, 0, target.getWidth(), target.getHeight(),
+                            route.target() == null ? scale : 1);
+                    passes.effect(i).draw(passes.index(i), route.source() == null ? given : route.source().buffer(),
+                            route.source() == null && given == input ? scale : 1, given, glowing, route);
                     if (bound != null) {
                         bound.unbindFrameBuffer();
                         bound = null;
                     }
                 }
                 if (passes.copies() > 0) {
-                    GLContext.setViewport(0, 0, surface.getWidth(), surface.getHeight());
+                    GLContext.setViewport(0, 0, surface.getWidth(), surface.getHeight(), scale);
                     copy.material().setMainTexture(first);
                     copy.display();
                 }
@@ -352,7 +385,7 @@ public final class ScreenEffects2D {
                     state.capability(GLStateCache.SCISSOR_TEST, true);
                 viewport.giveBack();
             }
-            lastPasses = count + passes.copies();
+            lastPasses = count + passes.copies() + reductions;
             lastNanos = System.nanoTime() - start;
             view.engine().stats().countScreenEffects(lastPasses, surfaceCount(), lastNanos, gpuTimer.lastNanos());
         } finally {
@@ -361,6 +394,40 @@ public final class ScreenEffects2D {
             passes.clear();
             applying = false;
         }
+    }
+
+    // A pass of the frame reads an image reduced to virtual pixels
+    private boolean reduces(int count) {
+        for (int i = 0; i < count; ++i) {
+            if (passes.readsReducedInput(i) || (glow.isOpen() && passes.readsReducedGlow(i)))
+                return true;
+        }
+        return false;
+    }
+
+    // The scissor is disabled, the whole target written
+    private void reduce(IRenderTextureBindable image, FrameBuffer target) {
+        target.bindFrameBuffer();
+        try {
+            GLContext.setViewport(0, 0, target.getWidth(), target.getHeight());
+            reduction.material().setMainTexture(image);
+            reduction.display();
+        } finally {
+            target.unbindFrameBuffer();
+        }
+    }
+
+    // The image, or another in its place when it has not the virtual size of the view and this format
+    private FrameBuffer ensureReduced(FrameBuffer image, int scale, EFrameBufferFormat format) {
+        int width = surface.getWidth() / scale;
+        int height = surface.getHeight() / scale;
+        if (image != null) {
+            if (image.getWidth() == width && image.getHeight() == height && image.getFormat() == format)
+                return image;
+            image.unload();
+        }
+        return new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.LINEAR_PARAMETERS),
+                width, height, format, false);
     }
 
     private FrameBuffer surfaceOf(int place) {
@@ -411,20 +478,34 @@ public final class ScreenEffects2D {
     }
 
     private boolean copyReady() {
-        if (copy == null) {
-            copy = new FullScreenPass(EngineResources.SCREEN_COPY);
-            copy.setColorSpace(ERenderColorSpace.LINEAR);
-            copy.setBlendMode(EBlendMode.NONE);
-        }
+        if (copy == null)
+            copy = pass(EngineResources.SCREEN_COPY);
         return copy.material().isShaderLoaded();
     }
 
+    private boolean reductionReady(int scale) {
+        if (reduction == null)
+            reduction = pass(EngineResources.SCREEN_REDUCE).optional(reductionScale);
+        reductionScale.setObject(scale);
+        return reduction.material().isShaderLoaded();
+    }
+
+    // Writes what it reads, on linear values
+    private static FullScreenPass pass(String shader) {
+        FullScreenPass pass = new FullScreenPass(shader);
+        pass.setColorSpace(ERenderColorSpace.LINEAR);
+        pass.setBlendMode(EBlendMode.NONE);
+        return pass;
+    }
+
     /**
-     * Surfaces the chain holds now: its own (0 to 2), the image of what glows and the work surfaces of its effects
-     * ({@link ScreenEffect2D#surfaces}). None before the first frame with an effect to draw.
+     * Surfaces the chain holds now: its own (0 to 2), the image of what glows, both reduced to virtual pixels (0 to 2,
+     * {@link ScreenEffectRoute#readFine}) and the work surfaces of its effects ({@link ScreenEffect2D#surfaces}). None
+     * before the first frame with an effect to draw.
      */
     public int surfaceCount() {
-        int count = (first != null ? 1 : 0) + (second != null ? 1 : 0) + (glow.isCreated() ? 1 : 0);
+        int count = (first != null ? 1 : 0) + (second != null ? 1 : 0) + (glow.isCreated() ? 1 : 0)
+                + (reducedInput != null ? 1 : 0) + (reducedGlow != null ? 1 : 0);
         for (int i = 0; i < effects.size(); ++i)
             count += effects.get(i).surfaceCount();
         return count;
@@ -490,6 +571,18 @@ public final class ScreenEffects2D {
         if (copy != null) {
             copy.unload();
             copy = null;
+        }
+        if (reduction != null) {
+            reduction.unload();
+            reduction = null;
+        }
+        if (reducedInput != null) {
+            reducedInput.unload();
+            reducedInput = null;
+        }
+        if (reducedGlow != null) {
+            reducedGlow.unload();
+            reducedGlow = null;
         }
         releaseSurfaces();
     }

@@ -50,6 +50,8 @@ public abstract class ScreenEffect2D {
     private boolean routeReported;
     // Its passes this frame
     private int frameCount;
+    // Pixels of the image of the view per virtual pixel this frame
+    private int pixelScale = 1;
     // The chain it is in, null when in none
     private ScreenEffectList list;
     // Made at the first frame of the effect in a chain, deleted when it leaves it
@@ -188,8 +190,8 @@ public abstract class ScreenEffect2D {
     // ---- Work surfaces ----
 
     /**
-     * Declares a work surface: this part (above 0, at most 1) of the width and of the height of the view, rounded up.
-     * Called in the constructor of the effect; {@link #route} sends the passes there.
+     * Declares a work surface: this part (above 0, at most 1) of the width and of the height of the view in virtual
+     * pixels, rounded up. Called in the constructor of the effect; {@link #route} sends the passes there.
      */
     protected final ScreenEffectSurface surface(float scale) {
         return declareSurface(scale, null);
@@ -212,6 +214,15 @@ public abstract class ScreenEffect2D {
     /** The work surfaces of the effect in the order it declared them, read only. */
     public final List<ScreenEffectSurface> surfaces() {
         return readOnlySurfaces;
+    }
+
+    /**
+     * Pixels of the image of the view per virtual pixel, along each side: 1, or more when the surface of the view is as
+     * fine as its window (ESurfaceResolution.WINDOW). Known from the passes() hook on, 1 before the first frame of the
+     * effect in a chain. The work surfaces have one pixel per virtual pixel whatever it is.
+     */
+    protected final int pixelScale() {
+        return pixelScale;
     }
 
     /** The chain the effect is in, null when in none. */
@@ -325,8 +336,9 @@ public abstract class ScreenEffect2D {
         return frameCount;
     }
 
-    // The size of its work surfaces, known in its passes() hook
-    void sizeSurfaces(int width, int height) {
+    // The size of its work surfaces, in virtual pixels, and the scale of the image, known in its passes() hook
+    void follow(int width, int height, int pixelScale) {
+        this.pixelScale = pixelScale;
         for (int i = 0; i < surfaces.size(); ++i)
             surfaces.get(i).size(width, height);
     }
@@ -375,11 +387,13 @@ public abstract class ScreenEffect2D {
     }
 
     // One pass, into the target bound: the whole image read from the source (ready() returned true). input: the image
-    // given to the effect, which the route may read besides
-    void draw(int index, FrameBuffer source, FrameBuffer input, ScreenEffectRoute route) {
+    // given to the effect, which the route may read besides. sourceScale: the pixels of the source per virtual pixel.
+    // glow: what glows, read when something does
+    void draw(int index, FrameBuffer source, int sourceScale, FrameBuffer input, IRenderTextureBindable glow,
+              ScreenEffectRoute route) {
         for (int i = 0; i < parameters.size(); ++i)
             parameters.get(i).send();
-        texelSize.set(1f / source.getWidth(), 1f / source.getHeight());
+        texelSize.set((float) sourceScale / source.getWidth(), (float) sourceScale / source.getHeight());
         passValue.setObject(index);
         passCountValue.setObject(frameCount);
         encodedValue.setObject(linear() ? 0 : 1);
@@ -387,11 +401,12 @@ public abstract class ScreenEffect2D {
         prepare(index);
         pass.setBlendMode(route.blendMode());
         pass.material().setMainTexture(source);
-        bindImages(source, input, route);
+        bindImages(source, input, glow, route);
         pass.display();
     }
 
-    private void bindImages(FrameBuffer source, FrameBuffer input, ScreenEffectRoute route) {
+    private void bindImages(FrameBuffer source, FrameBuffer input, IRenderTextureBindable glow,
+                            ScreenEffectRoute route) {
         for (int i = 0; i < route.images(); ++i) {
             RoutedImage image = image(route.uniform(i));
             if (image.unit != route.unit(i)) {
@@ -400,7 +415,7 @@ public abstract class ScreenEffect2D {
             }
             ScreenEffectSurface surface = route.image(i);
             // Without a glow this frame, its unit holds the image given: never read (mlHasGlow)
-            IRenderTextureBindable read = route.isGlow(i) && hasGlow() ? list.owner().glow()
+            IRenderTextureBindable read = route.isGlow(i) && hasGlow() ? glow
                     : surface == null ? input : surface.buffer();
             pass.material().setTextureChannel(read, image.unit);
         }

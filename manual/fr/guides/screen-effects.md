@@ -43,8 +43,7 @@ cet appel, la chaîne s'applique à la fin de la surface, interface comprise.
 
 Chaque effet a aussi une `intensity`, de 0 à 1. Pour une option d'accessibilité, multipliez-la par le choix du joueur.
 
-Les effets travaillent en pixels de la vue, à sa taille virtuelle : un flou de 4 pixels a le même aspect dans toutes les
-fenêtres.
+Les effets comptent en pixels virtuels, ceux de la vue : un flou de 4 pixels a le même aspect dans toutes les fenêtres.
 
 ## Ambiances
 
@@ -124,4 +123,4 @@ page [Commandes](../reference/commands.md) les a toutes.
 
 - [Valeurs réglables](tweak-values.md) : trouver les bons nombres pendant que le jeu tourne.
 - [Éclairage 2D et ombres](lighting-2d.md) : éclairer le monde avant que les effets changent son image.
-- [Affichage au pixel près](pixel-perfect-display.md) : la taille virtuelle à laquelle les effets travaillent.
+- [Affichage au pixel près](pixel-perfect-display.md) : les pixels virtuels dans lesquels les effets comptent.

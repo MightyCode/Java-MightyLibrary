@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 import static io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectPasses.*;
@@ -45,6 +46,7 @@ class ScreenEffectPassesTest {
         final ScreenEffectSurface half = surface(0.5f);
         final ScreenEffectSurface quarter = surface(0.25f);
         int widthInPasses;
+        int scaleInPasses;
 
         Routed(String name) {
             super(name, "routed");
@@ -53,6 +55,7 @@ class ScreenEffectPassesTest {
         @Override
         protected int passes() {
             widthInPasses = half.width();
+            scaleInPasses = pixelScale();
             return 4;
         }
 
@@ -94,7 +97,7 @@ class ScreenEffectPassesTest {
     }
 
     private static List<String> built(ScreenEffectPasses passes, ScreenEffectList list) {
-        passes.build(list, effect -> ((Probe) effect).ready, WIDTH, HEIGHT);
+        passes.build(list, effect -> ((Probe) effect).ready, WIDTH, HEIGHT, 1);
         List<String> names = new ArrayList<>();
         for (int i = 0; i < passes.count(); ++i)
             names.add(passes.effect(i).name() + passes.index(i));
@@ -185,13 +188,13 @@ class ScreenEffectPassesTest {
         ScreenEffectPasses passes = new ScreenEffectPasses();
 
         // Nothing: no surface
-        assertEquals(0, passes.build(list, effect -> true, WIDTH, HEIGHT));
+        assertEquals(0, passes.build(list, effect -> true, WIDTH, HEIGHT, 1));
         assertEquals(0, passes.surfaces());
         assertEquals(0, passes.copies());
 
         // One pass can't read and write the surface of the view: copied back
         list.add(0, new Probe("a"));
-        assertEquals(1, passes.build(list, effect -> true, WIDTH, HEIGHT));
+        assertEquals(1, passes.build(list, effect -> true, WIDTH, HEIGHT, 1));
         assertEquals(VIEW, passes.input(0));
         assertEquals(FIRST, passes.target(0));
         assertEquals(1, passes.copies());
@@ -199,7 +202,7 @@ class ScreenEffectPassesTest {
 
         // Two passes: one surface, no copy
         list.add(1, new Probe("b"));
-        assertEquals(2, passes.build(list, effect -> true, WIDTH, HEIGHT));
+        assertEquals(2, passes.build(list, effect -> true, WIDTH, HEIGHT, 1));
         assertEquals(FIRST, passes.target(0));
         assertEquals(FIRST, passes.input(1));
         assertEquals(VIEW, passes.target(1));
@@ -220,7 +223,7 @@ class ScreenEffectPassesTest {
 
         // More passes than the first size of the plan
         blur.passes = 20;
-        assertEquals(22, passes.build(list, effect -> true, WIDTH, HEIGHT));
+        assertEquals(22, passes.build(list, effect -> true, WIDTH, HEIGHT, 1));
         assertEquals(19, passes.index(21));
         assertEquals(VIEW, passes.target(21));
 
@@ -259,7 +262,7 @@ class ScreenEffectPassesTest {
 
         // Alone: the image written once, copied back
         list.add(0, glow);
-        assertEquals(4, passes.build(list, effect -> true, WIDTH, HEIGHT));
+        assertEquals(4, passes.build(list, effect -> true, WIDTH, HEIGHT, 1));
         assertRouted(passes, 0, glow, VIEW, FIRST);
         assertEquals(1, passes.copies());
         assertEquals(1, passes.surfaces());
@@ -267,7 +270,7 @@ class ScreenEffectPassesTest {
         // At the start of the chain
         Probe after = new Probe("after");
         list.add(1, after);
-        assertEquals(5, passes.build(list, effect -> true, WIDTH, HEIGHT));
+        assertEquals(5, passes.build(list, effect -> true, WIDTH, HEIGHT, 1));
         assertRouted(passes, 0, glow, VIEW, FIRST);
         assertEquals(FIRST, passes.input(4));
         assertEquals(VIEW, passes.target(4));
@@ -281,7 +284,7 @@ class ScreenEffectPassesTest {
         // In the middle: from one surface of the chain to the other
         Probe before = new Probe("before");
         list.add(0, before);
-        assertEquals(6, passes.build(list, effect -> true, WIDTH, HEIGHT));
+        assertEquals(6, passes.build(list, effect -> true, WIDTH, HEIGHT, 1));
         assertRouted(passes, 1, glow, FIRST, SECOND);
         assertEquals(SECOND, passes.input(5));
         assertEquals(VIEW, passes.target(5));
@@ -289,7 +292,7 @@ class ScreenEffectPassesTest {
 
         // At the end
         list.remove(after);
-        assertEquals(5, passes.build(list, effect -> true, WIDTH, HEIGHT));
+        assertEquals(5, passes.build(list, effect -> true, WIDTH, HEIGHT, 1));
         assertRouted(passes, 1, glow, FIRST, VIEW);
         assertEquals(0, passes.copies());
         assertEquals(1, passes.surfaces());
@@ -309,12 +312,12 @@ class ScreenEffectPassesTest {
         assertEquals(0, glow.half.width(), "no view yet");
         list.add(0, glow);
         ScreenEffectPasses passes = new ScreenEffectPasses();
-        passes.build(list, effect -> true, WIDTH, HEIGHT);
+        passes.build(list, effect -> true, WIDTH, HEIGHT, 1);
         assertEquals(240, glow.widthInPasses, "known by passes()");
         assertEquals(135, glow.half.height());
         assertEquals(120, glow.quarter.width());
         assertEquals(68, glow.quarter.height(), "rounded up");
-        passes.build(list, effect -> true, 3, 1);
+        passes.build(list, effect -> true, 3, 1, 1);
         assertEquals(2, glow.half.width());
         assertEquals(1, glow.quarter.height(), "a pixel at least");
         assertFalse(glow.half.isCreated());
@@ -331,6 +334,120 @@ class ScreenEffectPassesTest {
         assertThrows(IllegalArgumentException.class, () -> new ScreenEffectSurface(glow, Float.NaN, null));
     }
 
+    // As fine as its window or not: the same surfaces
+    @Test
+    void theWorkSurfacesAreInVirtualPixels() {
+        ScreenEffectList list = new ScreenEffectList(null);
+        Routed glow = new Routed("glow");
+        assertEquals(1, glow.pixelScale(), "no view yet");
+        list.add(0, glow);
+        ScreenEffectPasses passes = new ScreenEffectPasses();
+        for (int scale : new int[]{1, 2, 5, 1}) {
+            passes.build(list, effect -> true, WIDTH, HEIGHT, scale);
+            assertEquals(scale, glow.scaleInPasses, "known by passes()");
+            assertEquals(240, glow.half.width());
+            assertEquals(135, glow.half.height());
+            assertEquals(120, glow.quarter.width());
+            assertEquals(68, glow.quarter.height());
+        }
+    }
+
+    // Reads the image given to it in its first three passes, the glow in the second and the fourth
+    private static final class Reader extends ScreenEffect2D {
+        final ScreenEffectSurface a = surface(0.5f);
+        final ScreenEffectSurface b = surface(0.5f);
+        boolean fine;
+
+        Reader(String name) {
+            super(name, "reader");
+        }
+
+        @Override
+        protected boolean readsGlow() {
+            return true;
+        }
+
+        @Override
+        protected int passes() {
+            return 6;
+        }
+
+        @Override
+        protected void route(int pass, ScreenEffectRoute route) {
+            if (pass == 0)
+                route.write(a);
+            else if (pass == 1)
+                route.read(a).addInput("input", 1).addGlow("glow", 2).write(b);
+            else if (pass == 2)
+                route.readInput().addImage("a", 1, a).write(b);
+            else if (pass == 3)
+                route.read(b).addGlow("glow", 1).write(a);
+            else if (pass == 4)
+                route.write(b);
+            else
+                route.readInput().addGlow("glow", 1);
+            if (fine)
+                route.readFine();
+        }
+    }
+
+    // The passes of the plan for which the question is true
+    private static List<Integer> where(ScreenEffectPasses passes, IntPredicate question) {
+        List<Integer> result = new ArrayList<>();
+        for (int i = 0; i < passes.count(); ++i) {
+            if (question.test(i))
+                result.add(i);
+        }
+        return result;
+    }
+
+    @Test
+    void aFineImageIsReducedForThePassesThatWriteAWorkSurface() {
+        ScreenEffectList list = new ScreenEffectList(null);
+        Reader first = new Reader("first");
+        Reader second = new Reader("second");
+        list.add(0, new Probe("before"));
+        list.add(1, first);
+        list.add(2, second);
+        ScreenEffectPasses passes = new ScreenEffectPasses();
+
+        assertEquals(13, passes.build(list, effect -> true, WIDTH, HEIGHT, 3));
+        // Neither the effect that routes nothing, nor the last passes
+        assertEquals(List.of(1, 2, 3, 7, 8, 9), where(passes, passes::readsReducedInput));
+        assertEquals(List.of(2, 4, 8, 10), where(passes, passes::readsReducedGlow));
+        // The image is another one for each effect, the glow the same for the frame
+        assertEquals(List.of(1, 7), where(passes, passes::reducesInput));
+        assertEquals(List.of(2), where(passes, passes::reducesGlow));
+
+        // As asked by the effect
+        first.fine = true;
+        passes.build(list, effect -> true, WIDTH, HEIGHT, 3);
+        assertEquals(List.of(7, 8, 9), where(passes, passes::readsReducedInput));
+        assertEquals(List.of(7), where(passes, passes::reducesInput));
+        assertEquals(List.of(8), where(passes, passes::reducesGlow));
+        first.fine = false;
+        passes.build(list, effect -> true, WIDTH, HEIGHT, 2);
+        assertEquals(List.of(1, 7), where(passes, passes::reducesInput), "nothing kept by the route");
+
+        // One pixel per virtual pixel: nothing to reduce
+        passes.build(list, effect -> true, WIDTH, HEIGHT, 1);
+        assertEquals(List.of(), where(passes, passes::readsReducedInput));
+        assertEquals(List.of(), where(passes, passes::readsReducedGlow));
+        assertEquals(List.of(), where(passes, passes::reducesInput));
+        assertEquals(List.of(), where(passes, passes::reducesGlow));
+    }
+
+    // Asking for the fine image alone changes no route
+    @Test
+    void readingTheFineImageIsNotARoute() {
+        ScreenEffectRoute route = new ScreenEffectRoute();
+        assertSame(route, route.readFine());
+        assertTrue(route.isFine());
+        assertFalse(route.isRouted());
+        route.reset();
+        assertFalse(route.isFine());
+    }
+
     private static void assertRefused(BiConsumer<Integer, ScreenEffectRoute> routing, String what) {
         ScreenEffectList list = new ScreenEffectList(null);
         Free free = new Free(routing);
@@ -338,7 +455,7 @@ class ScreenEffectPassesTest {
         list.add(1, free);
         list.add(2, new Probe("after"));
         ScreenEffectPasses passes = new ScreenEffectPasses();
-        assertEquals(2, passes.build(list, effect -> true, WIDTH, HEIGHT), what);
+        assertEquals(2, passes.build(list, effect -> true, WIDTH, HEIGHT, 1), what);
         assertEquals("before", passes.effect(0).name());
         assertEquals("after", passes.effect(1).name());
         assertEquals(FIRST, passes.input(1), "the image goes on without it");
@@ -399,14 +516,14 @@ class ScreenEffectPassesTest {
             ScreenEffectList list = new ScreenEffectList(null);
             free[0] = new Free(refused.get(i));
             list.add(0, free[0]);
-            assertEquals(0, passes.build(list, effect -> true, WIDTH, HEIGHT), "route " + i);
+            assertEquals(0, passes.build(list, effect -> true, WIDTH, HEIGHT, 1), "route " + i);
             assertEquals(0, passes.surfaces());
         }
 
         ScreenEffectList units = new ScreenEffectList(null);
         free[0] = new Free((pass, route) -> onUnits(pass, route, free[0], 1, 2, 3, 6));
         units.add(0, free[0]);
-        assertEquals(2, passes.build(units, effect -> true, WIDTH, HEIGHT), "a unit each");
+        assertEquals(2, passes.build(units, effect -> true, WIDTH, HEIGHT, 1), "a unit each");
 
         // From one surface to another, then the image: drawn
         ScreenEffectList list = new ScreenEffectList(null);
@@ -415,7 +532,7 @@ class ScreenEffectPassesTest {
                 route.read(free[0].other).addInput("input", 1).write(free[0].work);
         });
         list.add(0, free[0]);
-        assertEquals(2, passes.build(list, effect -> true, WIDTH, HEIGHT));
+        assertEquals(2, passes.build(list, effect -> true, WIDTH, HEIGHT, 1));
         assertSame(free[0].work, passes.route(1).source(), "the result of the previous pass");
         assertNull(passes.route(0).image(0), "the image given to the effect");
     }
@@ -427,11 +544,16 @@ class ScreenEffectPassesTest {
         list.add(1, new Routed("glow"));
         ScreenEffectPasses passes = new ScreenEffectPasses();
         Predicate<ScreenEffect2D> ready = effect -> true;
+        int[] reductions = new int[1];
         Allocations.assertNoAllocationPerOperation(count -> {
-            for (int i = 0; i < count; ++i)
-                passes.build(list, ready, WIDTH, HEIGHT);
+            for (int i = 0; i < count; ++i) {
+                passes.build(list, ready, WIDTH, HEIGHT, 1 + i % 2);
+                for (int pass = 0; pass < passes.count(); ++pass)
+                    reductions[0] += passes.reducesInput(pass) || passes.reducesGlow(pass) ? 1 : 0;
+            }
         }, 5000);
         assertEquals(5, passes.count());
+        assertTrue(reductions[0] > 0);
     }
 
     @Test
