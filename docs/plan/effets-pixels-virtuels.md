@@ -1,6 +1,6 @@
 # Plan — Effets plein écran en pixels virtuels sous une surface fine
 
-**Statut : à valider** (décisions D1 à D5 acceptées par l'utilisateur le 2027-01-01 ; D6 à D11 en découlent). Objectif (U) de `docs/current.md`.
+**Statut : implémenté, à relire** (discussion B ; voir « Bilan »). Objectif (U) de `docs/current.md`.
 
 `k` = pixels de la surface par pixel virtuel (`WindowInfo.getSurfaceScale()`), plus grand que 1 seulement avec `ESurfaceResolution.WINDOW` en `INTEGER`. « Image fine » = la surface de vue, les surfaces de la chaîne et l'image de brillance (taille virtuelle × `k`).
 
@@ -89,6 +89,32 @@ Pas de nouvelle scène : `Effects2D` (tous les effets) et `ScreenEffects2D` (zon
 - `docs/current.md` : supprimer l'objectif. `CLAUDE.md`, `later.md`, `futur-discussion.md`, `debug-tools.md` : rien de prévu.
 - Historia, `docs/notes-moteur.md` (section des effets), marqué « (moteur, branche `feature/effects-virtual-pixels`) » : bloom en pixels virtuels sous `ESurfaceResolution.WINDOW`, rien à changer dans le code du jeu, réinstaller le moteur. Dualz : rien (aucun effet plein écran). Aucune ligne à retirer des `docs/manques-moteur.md` : les deux étaient vides le 2027-01-01.
 - Supprimer ce plan (discussion B).
+
+## Bilan
+
+**Fait** : étapes 1 à 5, un commit par étape, sur `feature/effects-virtual-pixels`. Décisions D1 à D11 suivies.
+
+**Écarts au plan**
+- **Bloom, seuil fait à part** : pas d'uniform donné dans `prepare()`. La base publique n'envoie que des paramètres, visibles des réglages et de `tweak`, et D9 demande au bloom de n'utiliser qu'elle. Le shader le déduit du nombre de passes : 2N, impair (2N + 1) avec le seuillage à part. Dit en commentaire des deux côtés.
+- **`PixelScaleValue`** (hors du plan) : un `Float` était créé à chaque changement de `k`. Un effet à surfaces de travail en change deux fois par frame (32 octets par frame, trouvés par le nouveau test d'allocation) : valeurs préparées jusqu'à `k` = 16.
+- **« Pixel brillant isolé » des tests du bloom** : un pixel **virtuel** (`k × k` pixels réels) déplacé d'un pixel réel, comme dans D8. Un détail d'un seul pixel réel garde une lumière constante, mais le centre de son halo avance par pixels virtuels (moyenne par blocs) : noté dans `limites.md`.
+- **Fondu `ScreenFade2D` à `k` > 1** : testé dans `FineSurfaceGLTest`, qui a déjà la fenêtre à `k` = 2, et non dans `SceneTransitionGLTest`.
+- **Mesure** : par le kit de test et non par `stats` en jeu. L'écran de la machine (1920 × 1080) laisse la démo (1280 × 720 virtuels) à `k` = 1.
+
+**Transitions** : aucun défaut trouvé, aucun code changé.
+
+**Vérifié**
+- Suite complète (`mvn -o -q test`) : passée sur `b7d7af76a`, dernier commit de code (7 818 tests, aucun échec, 36 ignorés).
+- Tolérances mesurées du bloom (surface en flottants, `k` = 2 et 3) : au repos 0,12 niveau sur 255 au plus (test : 1) ; en mouvement, somme du halo à 0,12 % près (test : 2 %), centre à 0,005 pixel réel près (test : 0,25). Sans `readFine()` dans la passe de seuillage, deux tests échouent (le halo disparaît à un demi-pixel virtuel).
+- En jeu, une fois : `scenario.py` sur `Effects2D` (`window scale integer`, sans bordure, réglage de la surface changé, `effects`, `stats`, `leakcheck`) : aucune erreur, aucun avertissement, aucune fuite, mais à `k` = 1. `k` > 1 dans une vraie fenêtre : `FineSurfaceGLTest` et `AmbianceRoomTest` (fenêtres cachées).
+- Manuel : `python tools/manual.py build` passé sur les pages du commit de docs, et `python -m unittest discover -s tools/tests` (275 tests).
+
+**Mesures** (RTX 4080, 480 × 270 virtuels, médiane de 500 frames, ms GPU à `k` = 1 / 2 / 4) : chaîne semblable à celle d'`Effects2D` 0,07 / 0,10 / 0,18 ; bloom d'étalement 5 : 0,05 / 0,06 / 0,11 ; flou de rayon 6 : 0,01 / 0,02 / 0,08 ; flou de rayon 32 : 0,035 / 0,09 / 0,32 (ligne dans `limites.md`).
+
+**À vérifier à la main**
+- `JavaPlatformer2D` en `INTEGER` : surface fine allumée puis éteinte (H) pendant un défilement.
+- `ScreenEffects2D`, zone `bloom`, et `Effects2D` (flou, secousse, tilt-shift) : `window scale integer`, puis `window surface window` et `window surface virtual` ; taille et force du halo identiques, aucun clignotement. Il faut une fenêtre d'au moins 2560 × 1440 (image virtuelle de 1280 × 720).
+- `docs/notes-moteur.md` d'Historia : la note est écrite, non commitée, à côté de celles qui attendaient déjà.
 
 ## Hors périmètre
 - Surface de travail fine, effets après l'agrandissement (grain, lignes d'écran), shader de passe finale en pixels virtuels : `docs/limites.md`.

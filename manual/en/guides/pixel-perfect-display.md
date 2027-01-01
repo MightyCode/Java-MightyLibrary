@@ -91,6 +91,9 @@ without a whole factor: in `FIT`, or in a window smaller than the picture.
   on the screen, its dashes as long; only its edges get finer.
 - **What keeps its large pixels**: the [2D light](lighting-2d.md), its shadows and its glow in the air. They move with
   the world by a pixel of the window, at almost the same cost as on the small picture.
+- **What keeps its size**: the [full screen effects](screen-effects.md). A blur, a shake and a glow go as far as on the
+  small picture, the effects of your game too. The halo of a glow is smooth, without large pixels, and follows its light
+  by a pixel of the window.
 - **Your images**: declare the pixel art with `"qualityType": "pixelart"` in `textures.json`. A filtered image, hidden in
   the small picture, looks blurred on a fine surface.
 - **Your own rounding**: a game that rounds a position to the virtual pixel by itself keeps its large steps. Round with
