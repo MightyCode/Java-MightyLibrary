@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IView
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.renderer.internal.PixelScaleValue;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
@@ -162,7 +163,7 @@ public final class Lighting2D {
 
     // The pixels of the surface per virtual pixel now
     private int surfaceScale() {
-        return Math.max(1, surface.getWidth() / Math.max(1, virtualSize().x));
+        return PixelScaleValue.OfSurface(surface.getWidth(), virtualSize().x);
     }
 
     // The image was drawn for the virtual size and the surface of now

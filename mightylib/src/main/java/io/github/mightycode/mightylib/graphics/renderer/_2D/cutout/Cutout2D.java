@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.Cuto
 import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.CutoutRuns;
 import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.IViewCutout;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer.internal.PixelScaleValue;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
@@ -244,8 +245,8 @@ public final class Cutout2D {
 
     // Pixels of the surface, and of the image, per virtual pixel
     private int surfaceScale() {
-        return Math.max(1, surface.getWidth()
-                / Math.max(1, view.context().getWindow().getInfo().getVirtualSizeRef().x));
+        return PixelScaleValue.OfSurface(surface.getWidth(),
+                view.context().getWindow().getInfo().getVirtualSizeRef().x);
     }
 
     private void drawZones() {

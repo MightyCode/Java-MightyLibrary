@@ -102,7 +102,8 @@ class FineSurfaceGLTest {
         }
     }
 
-    // Notes the pixels per virtual pixel of every target the view draws into, and of its surface given back after each
+    // Notes the pixels per virtual pixel of the targets the view draws into (but the image of the cutout, whose zones
+    // are drawn without a call of the game), and of its surface given back after each
     public static final class TargetsScene extends Scene {
         final Map<String, Integer> scales = new TreeMap<>();
         private Cutout2D cutout;
