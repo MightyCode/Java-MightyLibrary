@@ -1390,10 +1390,12 @@ public final class SVGRenderer extends Renderer implements ITintable {
 
         SVGData drawn = current.data();
         boolean linear = colorsLinear();
+        // An image of a fixed size is stretched with the draw, its strokes too: the same on every surface
+        int pixelScale = fixedTextureWidth > 0 ? 1 : current.pixelScale(ScreenPixels.PerVirtualPixel());
         if (states == null || states.atFileState()) {
             releaseOwnImage();
             sharedKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing,
-                    linear);
+                    linear).pixelScale(pixelScale);
             SVGTextureImage image = textures.shared(sharedKey);
             holdShared(image);
             if (!image.isReady()) {
@@ -1408,7 +1410,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
         }
         if (states.shareableByValue()) {
             sharedKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing,
-                    linear).handles(states.values());
+                    linear).pixelScale(pixelScale).handles(states.values());
             SVGTextureImage image = textures.shared(sharedKey);
             holdShared(image);
             if (image.isReady()) {
@@ -1422,7 +1424,8 @@ public final class SVGRenderer extends Renderer implements ITintable {
                 textures.request(image, ownSource());
                 return false;
             }
-            ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear);
+            ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear)
+                    .pixelScale(pixelScale);
             textures.drawn(ownImage);
             if (!ownImage.isMade(states.handlesVersion()))
                 return false;
@@ -1430,7 +1433,8 @@ public final class SVGRenderer extends Renderer implements ITintable {
             drawnImage = ownImage;
             return true;
         }
-        ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear);
+        ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear)
+                .pixelScale(pixelScale);
         holdShared(null);
         if (ownImage == null || ownImage.isDropped())
             ownImage = textures.newOwn(ownKey);
@@ -1508,7 +1512,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
                 return;
             ownKey.set(sharedKey.data(), sharedKey.document(), sharedKey.width(), sharedKey.height(),
                     sharedKey.currentColor(), sharedKey.currentColorSet(), sharedKey.antialiasing(),
-                    sharedKey.linear());
+                    sharedKey.linear()).pixelScale(sharedKey.pixelScale());
             ownImage = textures.newOwn(ownKey);
         }
         textures.request(ownImage, ownSource());
@@ -1685,7 +1689,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
                 finished();
                 return false;
             }
-            current.draw(aim.level());
+            current.draw(aim.level(), PathDetail.MAX_LEVEL, key.pixelScale());
             rasterRows = current.gradientRows(rasterGeometry);
             // A shared image is of the values of its key (version 0), an image of its own of the handles now
             aim.to(image, image.isOwn() ? states.handlesVersion() : 0);
@@ -1706,9 +1710,9 @@ public final class SVGRenderer extends Renderer implements ITintable {
 
         @Override
         public boolean aim(int level, SVGImageAim aim) {
-            rasterGeometry = entry.built(level, 1);
+            rasterGeometry = entry.built(level, key.pixelScale());
             if (rasterGeometry == null || rasterGeometry.range() == null) {
-                entry.prepare(level, 1);
+                entry.prepare(level, key.pixelScale());
                 return false;
             }
             return aimFrom(rasterGeometry, aim);

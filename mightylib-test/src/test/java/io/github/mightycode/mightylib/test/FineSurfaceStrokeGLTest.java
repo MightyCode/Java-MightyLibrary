@@ -12,12 +12,16 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.PolylineRender
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RoundedRectangleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.VectorShape2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
 import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -43,7 +47,8 @@ class FineSurfaceStrokeGLTest {
     private static final int WIDTH = 160, HEIGHT = 100, LEFT = 10, TOP = 15, FACTOR = 3;
     private static final EBatch2DMode[] MODES = {EBatch2DMode.OFF, EBatch2DMode.ORPHAN};
     private static final int BLACK = 0, WHITE = 0xFFFFFF;
-    private static final String FIXED_LINE = "kitFixedLine", FIXED_CLIPPED = "kitFixedClipped";
+    private static final String FIXED_LINE = "kitFixedLine", FIXED_CLIPPED = "kitFixedClipped",
+            FIXED_FRAME = "kitFixedFrame";
 
     static final class Config implements Supplier<EngineConfig> {
         @Override
@@ -294,6 +299,67 @@ class FineSurfaceStrokeGLTest {
     private static float clippedWidth(Renderer file, ESurfaceResolution resolution) {
         int pixels = resolution == ESurfaceResolution.VIRTUAL ? 1 : FACTOR;
         return 4 * pixels * StrokeOutline.LevelPixel(((SVGRenderer) file).getDrawnDetailLevel());
+    }
+
+    private static SVGTextureCache textures(ShapesScene scene) {
+        try (Views.Scope ignored = Views.enter(scene)) {
+            return MainAccess.engine().svgTextures(Views.engine());
+        }
+    }
+
+    // Draws until the images of the files are made
+    private static void untilImages(SceneRunner runner, ShapesScene scene) {
+        for (int round = 0; round < 12; ++round) {
+            if (scene.shapes.stream().allMatch(svg -> ((SVGRenderer) svg).getTextureWidth() > 0))
+                return;
+            runner.engine().loadUntilDone();
+            runner.frames(1);
+        }
+        fail("Images not made: " + textures(scene).pendingRequests() + " requests");
+    }
+
+    // Two frames of 30 x 20 whose non-scaling stroke is 4 wide, the second one cut at half its height by a clip (turned
+    // into a fill), drawn through an image: as wide as in vector, but for the shrinking of the image (up to sqrt(2)) for the first one, the
+    // steps of its level for the second one
+    @Test
+    void nonScalingStrokesOfAnSVGImageAreInVirtualPixels(SceneRunner runner) {
+        ShapesScene started = start(runner, scene -> scene.add(FIXED_FRAME, 30, 30).setDrawMode(ESVGDrawMode.TEXTURE));
+        SVGTextureCache textures = textures(started);
+        everywhere(runner, started, (resolution, name) -> {
+            untilImages(runner, started);
+            CapturedImage image = runner.capture();
+            int pixels = resolution == ESurfaceResolution.VIRTUAL ? 1 : FACTOR;
+            SVGTextureImage made = textures.images().get(0);
+            assertEquals(1, textures.images().size(), name);
+            assertEquals(pixels, made.key().pixelScale(), name);
+            // 100 long
+            float extruded = litPixels(image, 30, 30, 50, 40) / 100;
+            assertTrue(extruded > 4 / 1.45f && extruded < 4.1f, name + " extruded " + extruded);
+            float expected = 4 * pixels * StrokeOutline.LevelPixel(made.madeLevel());
+            // Its top and the half of its sides: 50 long (its outline half a pixel of the level in, its fringe a pixel
+            // of the image: a little wider)
+            assertEquals(1f, litPixels(image, 80, 30, 50, 40) / 50 / expected, 0.15f, name + " clipped");
+        });
+    }
+
+    // An image of a fixed size is stretched with the draw, its strokes too: the same one on every surface
+    @Test
+    void anSVGImageOfAFixedSizeIsTheSameOnEverySurface(SceneRunner runner) {
+        ShapesScene started = start(runner, scene -> scene.add(FIXED_FRAME, 30, 30)
+                .setDrawMode(ESVGDrawMode.TEXTURE).setTextureSize(200, 80));
+        SVGTextureCache textures = textures(started);
+        float[] virtual = new float[1];
+        everywhere(runner, started, (resolution, name) -> {
+            untilImages(runner, started);
+            float lit = litPixels(runner.capture(), 30, 30, 100, 40);
+            if (resolution == ESurfaceResolution.VIRTUAL)
+                virtual[0] = lit;
+            assertEquals(1, textures.images().size(), name);
+            assertEquals(1, textures.images().get(0).key().pixelScale(), name);
+            assertEquals(1, textures.totalRasterized(), name);
+            // But for the filter of its texels
+            assertEquals(1f, lit / virtual[0], 0.1f, name);
+        });
     }
 
     // Files outside the view but for their stroke, which enters it by 1 virtual pixel

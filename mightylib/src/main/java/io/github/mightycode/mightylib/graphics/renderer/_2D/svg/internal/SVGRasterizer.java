@@ -224,6 +224,7 @@ final class SVGRasterizer {
         // The box onto the region: its minimum y on the first row (the top of the image, v0)
         projection.setOrtho(box[0], box[2], box[1], box[3], -1f, 1f);
         viewportSize.set(width, height);
+        pixelScale.set(image.key().pixelScale());
         GLStateCache state = GLContext.currentState();
         state.blend(true, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         // Premultiplied colors, exact alpha
