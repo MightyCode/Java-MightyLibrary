@@ -36,6 +36,10 @@ public class Main {
     // off: without the mod of Greenhouse2D, as a player who took it out (what it left in their saves is kept)
     private static final String HERBS_PROPERTY = "demo.herbs";
 
+    // Frames per second of a measure (tools/surface_cost.py): a card that waits between two frames lowers its frequency
+    private static final String FPS_PROPERTY = "demo.fps";
+    private static final int FPS = 70;
+
     public static EngineConfig createConfig() {
         return createConfig(!"off".equals(System.getProperty(HERBS_PROPERTY)));
     }
@@ -68,7 +72,7 @@ public class Main {
                 .setDisplay(new DisplaySettings().setResizable(true))
                 .setProjectName("Java-MightyLibrary")
                 .setIconName("icon16", "icon24", "icon", "icon48")
-                .setFps(70)
+                .setFps(Integer.getInteger(FPS_PROPERTY, FPS))
                 .setTps(70)
                 .setGainTreePath("sounds/sounds.gaintree")
                 .setMode(EEngineMode.DEBUG)

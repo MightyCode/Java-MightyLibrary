@@ -21,9 +21,11 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.SceneArguments;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
 import io.github.mightycode.mightylib.tweaks.IntTweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.ITarget2D;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -52,6 +54,9 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
  */
 public class Submarine2D extends Scene {
     public static final int WIDTH = 480, HEIGHT = 270;
+
+    static final SceneArguments ARGUMENTS = SceneArguments.create()
+            .optional("distance", Arguments.integer(0, (int) SubmarineLevel.END), "Where the dive begins, 0 by default");
 
     /** For a measure: 0, the window of the player. */
     public static final IntTweak WINDOW_FACTOR = Tweaks.intValue("demo:submarine.window_factor", 0).range(0, 5)
@@ -105,11 +110,13 @@ public class Submarine2D extends Scene {
                         demoHelp.key(GLFW_KEY_SPACE) + " held or SOUTH fires: a torpedo digs the rock",
                         demoHelp.key(GLFW_KEY_ESCAPE) + " or BACK pauses, and " + demoHelp.key(GLFW_KEY_SPACE) + " or "
                                 + demoHelp.key(GLFW_KEY_ENTER) + " chooses in the menus")
-                .commands("option set demo:submarine.smooth_scrolling true", "window surface window",
+                .commands("scene Submarine2D 96 (the dive begins in the cave)", "option set demo:submarine.smooth_scrolling true", "window surface window",
                         "tweak set demo:submarine.window_factor 4", "stats");
 
         setClearColor(0.02f, 0.08f, 0.16f);
         level = new SubmarineLevel(phases(EDivePhase.class), context().getInputManager(), engine().random().stream(DRAWS));
+        if (args.length > 0)
+            level.placeAt(Integer.parseInt(args[0]));
         followTheDive();
 
         // In the order of the image: what glows, then the whole that shakes
