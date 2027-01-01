@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.CircleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EPointShape;
@@ -10,6 +11,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.PointsRenderer
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.PolylineRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RoundedRectangleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.VectorShape2DRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.main.Engine;
@@ -35,22 +38,23 @@ import static org.junit.jupiter.api.Assertions.*;
  * a factor 3, the image at 10, 15. Their width and their dashes are those of the virtual surface, only their
  * anti-aliasing is finer; drawn alone and in the 2D batch.
  */
-@MightySceneTest(config = FineSurfaceStrokeGLTest.Config.class)
+@MightySceneTest(config = FineSurfaceStrokeGLTest.Config.class, sources = "src/test/sources/svg")
 class FineSurfaceStrokeGLTest {
     private static final int WIDTH = 160, HEIGHT = 100, LEFT = 10, TOP = 15, FACTOR = 3;
     private static final EBatch2DMode[] MODES = {EBatch2DMode.OFF, EBatch2DMode.ORPHAN};
     private static final int BLACK = 0, WHITE = 0xFFFFFF;
+    private static final String FIXED_LINE = "kitFixedLine", FIXED_CLIPPED = "kitFixedClipped";
 
     static final class Config implements Supplier<EngineConfig> {
         @Override
         public EngineConfig get() {
-            return new SceneRunnerTest.Config().get().setWindowSize(500, 330).setVirtualSize(WIDTH, HEIGHT)
+            return new SVGRendererGLTest.Config().get().setWindowSize(500, 330).setVirtualSize(WIDTH, HEIGHT)
                     .setScaleMode(EScaleMode.INTEGER).setSurfaceResolution(ESurfaceResolution.WINDOW);
         }
     }
 
     public static final class ShapesScene extends Scene {
-        final List<VectorShape2DRenderer> shapes = new ArrayList<>();
+        final List<Renderer> shapes = new ArrayList<>();
 
         @Override
         public void launch(String[] args) {
@@ -67,8 +71,18 @@ class FineSurfaceStrokeGLTest {
             return shape;
         }
 
+        // A file at its size in virtual pixels, its top left corner at x, y
+        SVGRenderer add(String file, float x, float y) {
+            SVGRenderer svg = new SVGRenderer(file);
+            svg.setReferenceDirection(EDirection.LeftUp);
+            svg.setX(x);
+            svg.setY(y);
+            shapes.add(svg);
+            return svg;
+        }
+
         void clearShapes() {
-            shapes.forEach(VectorShape2DRenderer::unload);
+            shapes.forEach(Renderer::unload);
             shapes.clear();
         }
 
@@ -76,7 +90,7 @@ class FineSurfaceStrokeGLTest {
         public void display() {
             setVirtualScene();
             clear();
-            shapes.forEach(VectorShape2DRenderer::display);
+            shapes.forEach(Renderer::display);
             setAndDisplayRealScene();
         }
 
@@ -104,6 +118,9 @@ class FineSurfaceStrokeGLTest {
                 for (ESurfaceResolution resolution : new ESurfaceResolution[]{ESurfaceResolution.VIRTUAL,
                         ESurfaceResolution.WINDOW}) {
                     scene.context().setSurfaceResolution(resolution);
+                    runner.frames(2);
+                    // The geometries of the SVG files for this surface
+                    runner.engine().loadUntilDone();
                     runner.frames(2);
                     if (mode != EBatch2DMode.OFF)
                         assertEquals(scene.shapes.size(), scene.batch2D().lastFrameDraws(), "all in the batch");
@@ -247,6 +264,50 @@ class FineSurfaceStrokeGLTest {
             // 5 dashes of 9 x 5; a flat end fades over the pixel of the surface after it: half a pixel more
             float pixel = resolution == ESurfaceResolution.VIRTUAL ? 1f : 1f / FACTOR;
             assertEquals(1f, litPixels(image, 0, 51, 78, 45) / (5 * (9 + pixel) * 5), 0.03f, name + " dashes");
+        });
+    }
+
+    // A non-scaling stroke of 4 on 90 units, extruded by the shader, and the same one turned into a fill by its clip
+    // (45 units): as wide as on the virtual surface, but for the steps of the levels of the second one
+    @Test
+    void nonScalingStrokesOfAnSVGAreInVirtualPixels(SceneRunner runner) {
+        ShapesScene started = start(runner, scene -> {
+            scene.add(FIXED_LINE, 30, 10);
+            scene.add(FIXED_CLIPPED, 30, 50);
+        });
+        everywhere(runner, started, (resolution, name) -> {
+            CapturedImage image = runner.capture();
+            assertEquals(4f, litPixels(image, 30, 10, 100, 20) / 90, 0.15f, name + " extruded");
+            float clipped = clippedWidth(started.shapes.get(1), resolution);
+            assertEquals(1f, litPixels(image, 30, 50, 100, 20) / 45 / clipped, 0.04f, name + " clipped");
+            // Its 4 rows full, nothing beside
+            int x = LEFT + 50 * FACTOR, y = TOP + 20 * FACTOR;
+            assertEquals(WHITE, rgb(image, x, y - 2 * FACTOR), name);
+            assertEquals(WHITE, rgb(image, x, y + 2 * FACTOR - 1), name);
+            assertEquals(BLACK, rgb(image, x, y - 3 * FACTOR), name);
+            assertEquals(BLACK, rgb(image, x, y + 3 * FACTOR), name);
+        });
+    }
+
+    // The width in virtual pixels of the stroke of 4 of a file drawn at its size, turned into a fill in pixels of its
+    // level (up to a factor sqrt(2) from those of the surface)
+    private static float clippedWidth(Renderer file, ESurfaceResolution resolution) {
+        int pixels = resolution == ESurfaceResolution.VIRTUAL ? 1 : FACTOR;
+        return 4 * pixels * StrokeOutline.LevelPixel(((SVGRenderer) file).getDrawnDetailLevel());
+    }
+
+    // Files outside the view but for their stroke, which enters it by 1 virtual pixel
+    @Test
+    void aNonScalingStrokeThatEntersTheViewIsNotCulled(SceneRunner runner) {
+        ShapesScene started = start(runner, scene -> {
+            scene.add(FIXED_LINE, 30, -11);
+            scene.add(FIXED_CLIPPED, 30, HEIGHT - 9);
+        });
+        everywhere(runner, started, (resolution, name) -> {
+            CapturedImage image = runner.capture();
+            assertEquals(1f, litPixels(image, 30, 0, 100, 5) / 90, 0.1f, name + " extruded");
+            assertEquals(clippedWidth(started.shapes.get(1), resolution) / 2 - 1,
+                    litPixels(image, 30, HEIGHT - 5, 100, 5) / 45, 0.15f, name + " clipped");
         });
     }
 

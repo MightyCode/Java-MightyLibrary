@@ -470,7 +470,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
             CropRegion.EKind region = chooseRegion(current, level);
             boolean whole = region == CropRegion.EKind.WHOLE
                     || (drawMode == ESVGDrawMode.TEXTURE && canBeImage(region));
-            current.prepare(whole ? level : regionChoice.fallback());
+            current.prepare(whole ? level : regionChoice.fallback(), ScreenPixels.PerVirtualPixel());
         }
         return this;
     }
@@ -699,26 +699,27 @@ public final class SVGRenderer extends Renderer implements ITintable {
      */
     private SVGGeometry drawAt(SVGGeometryCache.Entry current, int level) {
         int ceiling = instanceCeiling.of(current);
+        int pixelsPerVirtualPixel = ScreenPixels.PerVirtualPixel();
         CropRegion.EKind region = chooseRegion(current, level);
         if (drawMode == ESVGDrawMode.TEXTURE) {
             imageable = canBeImage(region);
             if (imageable)
-                return current.draw(level, ceiling);
+                return current.draw(level, ceiling, pixelsPerVirtualPixel);
         }
         switch (region) {
             case REGION: {
                 SVGGeometry drawn = current.drawRegion(level, regionChoice.exponent(), regionChoice.cellX(),
                         regionChoice.cellY(), regionChoice.crop(), regionChoice.view(), regionChoice.fallback(),
-                        ceiling, previousRegion);
+                        ceiling, pixelsPerVirtualPixel, previousRegion);
                 if (drawn != null && drawn.isCropped())
                     previousRegion = drawn;
                 return drawn;
             }
             case OUTSIDE:
                 // Nothing of it seen (culled): any level built, the fallback one asked only when none is
-                return current.drawBuilt(regionChoice.fallback(), ceiling);
+                return current.drawBuilt(regionChoice.fallback(), ceiling, pixelsPerVirtualPixel);
             default:
-                return current.draw(level, ceiling);
+                return current.draw(level, ceiling, pixelsPerVirtualPixel);
         }
     }
 
@@ -1705,9 +1706,9 @@ public final class SVGRenderer extends Renderer implements ITintable {
 
         @Override
         public boolean aim(int level, SVGImageAim aim) {
-            rasterGeometry = entry.built(level);
+            rasterGeometry = entry.built(level, 1);
             if (rasterGeometry == null || rasterGeometry.range() == null) {
-                entry.prepare(level);
+                entry.prepare(level, 1);
                 return false;
             }
             return aimFrom(rasterGeometry, aim);

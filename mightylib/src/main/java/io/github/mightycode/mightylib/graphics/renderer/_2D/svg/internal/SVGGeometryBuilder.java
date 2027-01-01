@@ -102,6 +102,8 @@ public final class SVGGeometryBuilder {
     // The walk through the tree: the transformation of each depth into the root
     private Matrix3x2f[] transforms = new Matrix3x2f[16];
     private int level;
+    // The pixels per virtual pixel: the unit of the width of the non-scaling strokes
+    private int pixelScale;
     private String name;
     // The paint being resolved
     private ESVGPaintType paintType;
@@ -228,7 +230,7 @@ public final class SVGGeometryBuilder {
      * the root); name: what a WARNING of the path geometry names (the file).
      */
     public SVGGeometry build(SVGDocument document, int level, String name) {
-        return build(document, level, null, null, name);
+        return build(document, level, 1, null, null, name);
     }
 
     /*
@@ -238,15 +240,22 @@ public final class SVGGeometryBuilder {
      * its table of the nodes (the default pivots of the handles) are those of the reference, a geometry of the whole
      * document at any level (the vertices of a region would move them with it); the box of a gradient placed on the
      * box of its fill is the exact box of the curves. A null crop builds the whole document (reference unused).
+     * pixelScale: the pixels per virtual pixel (1 or more) of the surface it is drawn on, by which the width of a
+     * non-scaling stroke is multiplied (in the margin, the crop and the outline of a clipped one; the shader does it
+     * for the others); the anti-aliasing stays one pixel.
      */
-    public SVGGeometry build(SVGDocument document, int level, PathCrop crop, SVGGeometry reference, String name) {
+    public SVGGeometry build(SVGDocument document, int level, int pixelScale, PathCrop crop, SVGGeometry reference,
+                             String name) {
         if (document == null)
             throw new IllegalArgumentException("The document of an SVG geometry can't be null");
         if (crop != null && (reference == null || reference.isCropped() || reference.document() != document))
             throw new IllegalArgumentException("A cropped SVG geometry needs a whole geometry of its document as its"
                     + " reference");
+        if (pixelScale < 1)
+            throw new IllegalArgumentException("An SVG geometry for " + pixelScale + " pixels per virtual pixel");
         rootCrop = crop;
         this.level = level;
+        this.pixelScale = pixelScale;
         this.name = name;
         vertexCount = extraCount = indexCount = partCount = elementCount = gradientCount = layerCount = 0;
         box[0] = box[1] = Float.POSITIVE_INFINITY;
@@ -271,7 +280,7 @@ public final class SVGGeometryBuilder {
             nodes = reference.nodeArray();
             builtBox = reference.boxCopy();
         }
-        SVGGeometry geometry = new SVGGeometry(document, level, Arrays.copyOf(bases, vertexCount * 2),
+        SVGGeometry geometry = new SVGGeometry(document, level, pixelScale, Arrays.copyOf(bases, vertexCount * 2),
                 Arrays.copyOf(extrusions, extraCount * 4), Arrays.copyOf(coverages, extraCount * 4),
                 Arrays.copyOf(indices, indexCount), Arrays.copyOf(parts, partCount * SVGGeometry.PART_STRIDE),
                 Arrays.copyOf(elements, elementCount), nodes, Arrays.copyOf(innermostNodes, elementCount),
@@ -829,15 +838,15 @@ public final class SVGGeometryBuilder {
             return;
         }
         if (!shapeClips.isEmpty()) {
-            // In pixels and clipped: turned into a fill at the width in pixels of the level, its outline made in the
-            // root (the same width in every direction), then moved back into the space of the shape; its dashes in
-            // the units of the shape
+            // In virtual pixels and clipped: turned into a fill at the width in pixels of the level, its outline made
+            // in the root (the same width in every direction), then moved back into the space of the shape; its dashes
+            // in the units of the shape
             float pixel = StrokeOutline.LevelPixel(level);
             EStrokeCap cap = style.strokeLineCap();
             rootLines.clear();
             AppendMoved(strokes.dashed(strokeLines, dashLengths, dashOffset, name), transform, rootLines);
             Polylines outline = strokes.outlineStroke(rootLines, null, 0f, style.strokeLineJoin(), cap, cap,
-                    style.strokeMiterLimit(), StrokeOutline.DrawnHalfWidth(0.5f * strokeWidth * pixel,
+                    style.strokeMiterLimit(), StrokeOutline.DrawnHalfWidth(0.5f * strokeWidth * pixelScale * pixel,
                             pixel), name);
             strokeArea.clear();
             AppendMoved(outline, inverse, strokeArea);
@@ -845,7 +854,7 @@ public final class SVGGeometryBuilder {
             addFilled(element, SVGGeometry.KIND_STROKE_FILL, SVGGeometry.KIND_STROKE_FRINGE, transform);
             return;
         }
-        // In pixels: extruded by the shader, exact at any zoom
+        // In virtual pixels: extruded by the shader, exact at any zoom
         stroke.clear();
         strokes.stroke(strokeLines, dashLengths, dashOffset, style.strokeLineJoin(),
                 style.strokeLineCap(), style.strokeLineCap(), style.strokeMiterLimit(), name, stroke);
@@ -858,7 +867,7 @@ public final class SVGGeometryBuilder {
         addPart(element, SVGGeometry.KIND_STROKE, firstVertex, firstExtra, firstIndex);
         extendBox(firstVertex, transform, 0f);
         pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(),
-                0.5f * strokeWidth) * anisotropy());
+                0.5f * strokeWidth * pixelScale) * anisotropy());
     }
 
     // ---- Instance geometry ----
@@ -875,6 +884,7 @@ public final class SVGGeometryBuilder {
             throw new IllegalArgumentException("Overrides of " + overrides.elementCount() + " elements for a geometry"
                     + " of " + geometry.elementCount());
         level = geometry.level();
+        pixelScale = geometry.pixelScale();
         this.name = name;
         document = geometry.document();
         rootCrop = geometry.crop();
@@ -1292,7 +1302,7 @@ public final class SVGGeometryBuilder {
         if (strokeWidth > 0f) {
             float miter = style.strokeLineJoin() == EStrokeJoin.MITER ? Math.max(1f, style.strokeMiterLimit()) : 1f;
             if (style.nonScalingStroke())
-                pixels = strokeWidth * miter;
+                pixels = strokeWidth * pixelScale * miter;
             else
                 reach = 0.5f * strokeWidth * miter;
         }

@@ -454,9 +454,9 @@ public final class SVGTextureCache {
 
         @Override
         public boolean aim(int level, SVGImageAim aim) {
-            geometry = entry.built(level);
+            geometry = entry.built(level, 1);
             if (geometry == null || geometry.range() == null) {
-                entry.prepare(level);
+                entry.prepare(level, 1);
                 return false;
             }
             if (!geometry.hasBox())

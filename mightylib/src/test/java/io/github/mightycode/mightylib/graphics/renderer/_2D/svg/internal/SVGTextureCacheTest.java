@@ -345,7 +345,7 @@ class SVGTextureCacheTest {
         cache.request(image, null);
         frame();
         // Built at once by these executors, but never sent to a GPU: not made
-        assertEquals("built", geometries.entry(data).state(2));
+        assertEquals("built", geometries.entry(data).state(2, 1));
         assertFalse(image.isReady());
     }
 

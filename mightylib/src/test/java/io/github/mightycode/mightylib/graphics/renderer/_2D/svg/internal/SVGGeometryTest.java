@@ -689,6 +689,47 @@ class SVGGeometryTest {
         }
     }
 
+    // On a surface of three pixels per virtual pixel: the width times three, the anti-aliasing still one pixel
+    @Test
+    void aNonScalingStrokeIsInVirtualPixels() {
+        String line = "<path d='M10 50 H90' stroke='black' stroke-width='4' fill='none'"
+                + " vector-effect='non-scaling-stroke'";
+        SVGDocument extruded = SVGTestAccess.readBody(line + "/>");
+        // Half the width and the fringe, then the fringe along the line at its ends
+        float margin = builder.build(extruded, 0, 1, null, null, "test").pixelMargin();
+        assertEquals(margin + 2 * (3 - 1), builder.build(extruded, 0, 3, null, null, "test").pixelMargin(), 1e-3f);
+
+        // Clipped, turned into a fill: its outline half a pixel in whatever the scale
+        SVGDocument clipped = SVGTestAccess.readBody("<clipPath id='c'><rect width='50' height='100'/></clipPath>"
+                + line + " clip-path='url(#c)'/>");
+        for (int level : new int[]{0, 2}) {
+            float pixel = StrokeOutline.LevelPixel(level);
+            float fringe = builder.build(clipped, level, 1, null, null, "test").pixelMargin();
+            for (int scale : new int[]{1, 3}) {
+                SVGGeometry geometry = builder.build(clipped, level, scale, null, null, "test");
+                float half = StrokeOutline.DrawnHalfWidth(2 * scale * pixel, pixel);
+                assertBox(geometry, 10, 50 - half, 50, 50 + half, grid(level, 1));
+                assertEquals(fringe, geometry.pixelMargin(), 1e-3f);
+                assertEquals(scale, geometry.pixelScale());
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> builder.build(clipped, 0, 0, null, null, "test"));
+    }
+
+    // A circle whose stroke alone enters the region at three pixels per virtual pixel: its curve kept there
+    @Test
+    void theCropOfANonScalingStrokeIsInVirtualPixels() {
+        SVGDocument document = SVGTestAccess.readBody("<circle cx='50' cy='50' r='40' fill='none' stroke='black'"
+                + " stroke-width='8' stroke-linejoin='round' vector-effect='non-scaling-stroke'/>");
+        int level = 4;
+        SVGGeometry reference = builder.build(document, 0, "test");
+        // 1 unit beyond the circle: 16 pixels of the level, the widening of the crop 9 then 25
+        PathCrop region = new PathCrop(91, 49, 93, 51);
+        int apart = builder.build(document, level, 1, region, reference, "test").vertexCount();
+        int reached = builder.build(document, level, 3, region, reference, "test").vertexCount();
+        assertTrue(reached > apart, reached + " vertices, " + apart + " without");
+    }
+
     @Test
     void nonScalingStrokeMarkedAndInPixels() {
         SVGGeometry geometry = build("<path d='M10 10 H90' stroke='black' stroke-width='4' fill='none'"
@@ -914,7 +955,7 @@ class SVGGeometryTest {
         SVGGeometry reference = builder.build(document, 0, "test");
         SVGGeometry whole = builder.build(document, 6, "test");
         // The region widened by the reach of the stroke (2): 8 units, a fifth of a quarter of the circle
-        SVGGeometry region = builder.build(document, 6, new PathCrop(88, 49, 92, 51), reference, "test");
+        SVGGeometry region = builder.build(document, 6, 1, new PathCrop(88, 49, 92, 51), reference, "test");
         assertConsistent(region);
         assertTrue(region.isCropped());
         assertFalse(whole.isCropped());
@@ -938,9 +979,9 @@ class SVGGeometryTest {
             assertNear(inRegion, inWhole, 2 * PathDetail.tolerance(6), "kind " + kind);
         }
         // A region needs a whole geometry of its document as its reference
-        assertThrows(IllegalArgumentException.class, () -> builder.build(document, 6, new PathCrop(0, 0, 1, 1), null,
-                "test"));
-        assertThrows(IllegalArgumentException.class, () -> builder.build(document, 6, new PathCrop(0, 0, 1, 1),
+        assertThrows(IllegalArgumentException.class, () -> builder.build(document, 6, 1, new PathCrop(0, 0, 1, 1),
+                null, "test"));
+        assertThrows(IllegalArgumentException.class, () -> builder.build(document, 6, 1, new PathCrop(0, 0, 1, 1),
                 region, "test"));
     }
 
@@ -952,7 +993,7 @@ class SVGGeometryTest {
                 + " stroke-width='2' stroke-dasharray='7 3'/>");
         int level = 4;
         SVGGeometry whole = builder.build(document, level, "test");
-        SVGGeometry region = builder.build(document, level, new PathCrop(40, 80, 60, 95), whole, "test");
+        SVGGeometry region = builder.build(document, level, 1, new PathCrop(40, 80, 60, 95), whole, "test");
         List<float[]> inWhole = basesIn(whole, KIND_STROKE_FILL, 41, 81, 59, 94);
         List<float[]> inRegion = basesIn(region, KIND_STROKE_FILL, 41, 81, 59, 94);
         assertTrue(inRegion.size() > 10);
@@ -970,7 +1011,7 @@ class SVGGeometryTest {
         int ceiling = PathDetail.maxLevel(140f);
         SVGGeometry reference = builder.build(document, 0, "porthole");
         float half = Math.scalb(1000f, -ceiling);
-        SVGGeometry region = builder.build(document, ceiling, new PathCrop(130f - half, 70f - half, 130f + half,
+        SVGGeometry region = builder.build(document, ceiling, 1, new PathCrop(130f - half, 70f - half, 130f + half,
                 70f + half), reference, "porthole");
         assertConsistent(region);
         assertTrue(region.vertexCount() < 32_000, region.toString());

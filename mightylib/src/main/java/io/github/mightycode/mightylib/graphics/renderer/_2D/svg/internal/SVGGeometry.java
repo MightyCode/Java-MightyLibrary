@@ -101,6 +101,7 @@ public final class SVGGeometry {
 
     private final SVGDocument document;
     private final int level;
+    private final int pixelScale;
     // Dropped (empty) once sent
     private float[] bases;
     private float[] extrusions;
@@ -136,14 +137,16 @@ public final class SVGGeometry {
     private final PathCrop crop;
     private long bytes;
 
-    SVGGeometry(SVGDocument document, int level, float[] bases, float[] extrusions, float[] coverages, int[] indices,
-                int[] parts, Element[] elements, Node[] nodes, int[] innermostNodes, Map<String, int[]> nodesById,
-                ClipUse[] clipUses, Layer[] layers, float[] box, float pixelMargin, byte[] gradientRamps,
-                float[] gradientParams, SVGGradient[] gradientSources, float[] gradientBoxes, PathCrop crop) {
+    SVGGeometry(SVGDocument document, int level, int pixelScale, float[] bases, float[] extrusions, float[] coverages,
+                int[] indices, int[] parts, Element[] elements, Node[] nodes, int[] innermostNodes,
+                Map<String, int[]> nodesById, ClipUse[] clipUses, Layer[] layers, float[] box, float pixelMargin,
+                byte[] gradientRamps, float[] gradientParams, SVGGradient[] gradientSources, float[] gradientBoxes,
+                PathCrop crop) {
         this.layers = layers;
         this.crop = crop == null ? null : new PathCrop().set(crop);
         this.document = document;
         this.level = level;
+        this.pixelScale = pixelScale;
         this.bases = bases;
         this.extrusions = extrusions;
         this.coverages = coverages;
@@ -256,6 +259,11 @@ public final class SVGGeometry {
 
     public int level() {
         return level;
+    }
+
+    // The pixels per virtual pixel its non-scaling strokes are made for (SVGGeometryBuilder.build)
+    public int pixelScale() {
+        return pixelScale;
     }
 
     // True for a geometry cropped to a region of the root (its curves out of it replaced by their chords)
@@ -449,7 +457,7 @@ public final class SVGGeometry {
     /*
      * How far beyond the box a vertex may go, in pixels of the screen, for a space of the root that keeps its
      * proportions: the fringes of one pixel and the strokes of vector-effect: non-scaling-stroke (their width in
-     * pixels), multiplied by how much each element stretches one axis more than the other
+     * virtual pixels, times pixelScale), multiplied by how much each element stretches one axis more than the other
      */
     public float pixelMargin() {
         return pixelMargin;

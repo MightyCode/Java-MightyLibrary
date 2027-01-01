@@ -144,18 +144,23 @@ public final class SVGGenCom extends BaseCommand {
                 .append(" MiB, ").append(geometries.pendingBuilds()).append(" builds in progress");
         for (SVGGeometryCache.Entry entry : geometries.entries()) {
             message.append('\n').append(entry.name()).append(':');
-            int[] levels = entry.levels();
+            int[] scales = entry.pixelScales();
             // A file read by a renderer but not drawn yet has no level
-            if (levels.length == 0)
+            if (scales.length == 0)
                 message.append(" no level asked");
-            for (int i = 0; i < levels.length; ++i) {
-                int level = levels[i];
-                message.append(i == 0 ? " level " : ", level ").append(level).append(' ')
-                        .append(entry.state(level));
-                SVGGeometry built = entry.built(level);
-                if (built != null)
-                    message.append(" (").append(built.vertexCount()).append(" vertices, ")
-                            .append(kibibytes(built.bytes())).append(" KiB)");
+            String separator = " ";
+            for (int scale : scales) {
+                for (int level : entry.levels(scale)) {
+                    message.append(separator).append("level ").append(level);
+                    separator = ", ";
+                    if (scale != 1)
+                        message.append(" for ").append(scale).append(" pixels per virtual pixel");
+                    message.append(' ').append(entry.state(level, scale));
+                    SVGGeometry built = entry.built(level, scale);
+                    if (built != null)
+                        message.append(" (").append(built.vertexCount()).append(" vertices, ")
+                                .append(kibibytes(built.bytes())).append(" KiB)");
+                }
             }
         }
         return CommandResult.ok(message.toString(), describe(geometries));
@@ -287,17 +292,20 @@ public final class SVGGenCom extends BaseCommand {
         JSONArray entries = new JSONArray();
         for (SVGGeometryCache.Entry entry : geometries.entries()) {
             JSONArray levels = new JSONArray();
-            for (int level : entry.levels()) {
-                JSONObject levelJson = new JSONObject();
-                levelJson.put("level", level);
-                levelJson.put("state", entry.state(level));
-                SVGGeometry built = entry.built(level);
-                if (built != null) {
-                    levelJson.put("bytes", built.bytes());
-                    levelJson.put("vertices", built.vertexCount());
-                    levelJson.put("indices", built.indexCount());
+            for (int scale : entry.pixelScales()) {
+                for (int level : entry.levels(scale)) {
+                    JSONObject levelJson = new JSONObject();
+                    levelJson.put("level", level);
+                    levelJson.put("pixelScale", scale);
+                    levelJson.put("state", entry.state(level, scale));
+                    SVGGeometry built = entry.built(level, scale);
+                    if (built != null) {
+                        levelJson.put("bytes", built.bytes());
+                        levelJson.put("vertices", built.vertexCount());
+                        levelJson.put("indices", built.indexCount());
+                    }
+                    levels.put(levelJson);
                 }
-                levels.put(levelJson);
             }
             entries.put(new JSONObject().put("name", entry.name()).put("bytes", entry.bytes()).put("levels", levels));
         }
