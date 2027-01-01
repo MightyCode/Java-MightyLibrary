@@ -14,6 +14,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.VectorShape2DR
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
 import io.github.mightycode.mightylib.main.EScaleMode;
@@ -22,6 +23,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
+import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -294,6 +296,22 @@ class FineSurfaceStrokeGLTest {
         });
     }
 
+    // Prepared out of the drawing, the viewport being the one of the window: the geometry of the first draw
+    @Test
+    void aPreparedSVGIsTheOneOfTheSurfaceOfTheView(SceneRunner runner) {
+        ShapesScene started = start(runner, scene -> { });
+        try (Views.Scope ignored = Views.enter(started)) {
+            SVGRenderer svg = new SVGRenderer(FIXED_CLIPPED);
+            runner.engine().loadUntilDone();
+            SVGData data = Views.engine().resources().getResource(SVGData.class, FIXED_CLIPPED);
+            SVGGeometryCache.Entry entry = MainAccess.engine().svgGeometries(Views.engine()).entry(data);
+            assertEquals(0, entry.pixelScales().length);
+            svg.prepare();
+            assertArrayEquals(new int[]{FACTOR}, entry.pixelScales());
+            svg.unload();
+        }
+    }
+
     // The width in virtual pixels of the stroke of 4 of a file drawn at its size, turned into a fill in pixels of its
     // level (up to a factor sqrt(2) from those of the surface)
     private static float clippedWidth(Renderer file, ESurfaceResolution resolution) {
@@ -319,8 +337,8 @@ class FineSurfaceStrokeGLTest {
     }
 
     // Two frames of 30 x 20 whose non-scaling stroke is 4 wide, the second one cut at half its height by a clip (turned
-    // into a fill), drawn through an image: as wide as in vector, but for the shrinking of the image (up to sqrt(2)) for the first one, the
-    // steps of its level for the second one
+    // into a fill), drawn through an image: as wide as in vector, but for the shrinking of the image (up to sqrt(2)) for
+    // the first one, the steps of its level for the second one
     @Test
     void nonScalingStrokesOfAnSVGImageAreInVirtualPixels(SceneRunner runner) {
         ShapesScene started = start(runner, scene -> scene.add(FIXED_FRAME, 30, 30).setDrawMode(ESVGDrawMode.TEXTURE));
@@ -362,16 +380,17 @@ class FineSurfaceStrokeGLTest {
         });
     }
 
-    // Files outside the view but for their stroke, which enters it by 1 virtual pixel
+    // Files outside the view but for their stroke, which enters it by half a virtual pixel (extruded: its axis farther
+    // from the view than a margin that counts its width in pixels of the surface) and by 1
     @Test
     void aNonScalingStrokeThatEntersTheViewIsNotCulled(SceneRunner runner) {
         ShapesScene started = start(runner, scene -> {
-            scene.add(FIXED_LINE, 30, -11);
+            scene.add(FIXED_LINE, 30, -11.5f);
             scene.add(FIXED_CLIPPED, 30, HEIGHT - 9);
         });
         everywhere(runner, started, (resolution, name) -> {
             CapturedImage image = runner.capture();
-            assertEquals(1f, litPixels(image, 30, 0, 100, 5) / 90, 0.1f, name + " extruded");
+            assertEquals(0.5f, litPixels(image, 30, 0, 100, 5) / 90, 0.1f, name + " extruded");
             assertEquals(clippedWidth(started.shapes.get(1), resolution) / 2 - 1,
                     litPixels(image, 30, HEIGHT - 5, 100, 5) / 45, 0.15f, name + " clipped");
         });

@@ -82,9 +82,9 @@ import java.util.function.Supplier;
  * opacity (in their average color when the gradient table of the engine is full); the opacity of a group is
  * multiplied into each of its shapes (exact without overlap; where its shapes overlap, they blend twice). A stroke is
  * drawn as a fill of its outline, covered once where it overlaps itself (a {@code non-scaling-stroke} not clipped
- * keeps its width in pixels at every zoom instead). Clip paths cut the shapes in their geometry, with smooth edges.
- * Texts, images, markers, filters, masks and the clip path of a clip path are not drawn (reported by the WARNING of
- * the file).
+ * keeps its width in virtual pixels at every zoom instead). Clip paths cut the shapes in their geometry, with smooth
+ * edges. Texts, images, markers, filters, masks and the clip path of a clip path are not drawn (reported by the
+ * WARNING of the file).
  * <p>
  * Each element with an id can be moved, turned, scaled, faded, hidden, shown or recolored for this renderer only
  * through its handle ({@link #element}), without building a new geometry. A trim, a dash offset, a moved clip path or
@@ -467,10 +467,12 @@ public final class SVGRenderer extends Renderer implements ITintable {
             int level = level(current);
             // Zoomed deep: the level drawn while the region of the first draw builds (but for an image, made from the
             // whole level)
-            CropRegion.EKind region = chooseRegion(current, level);
+            // The surface of the view: outside its drawing, the viewport is the one of the window
+            int pixelsPerVirtualPixel = Views.current().context().getWindow().getInfo().getSurfaceScale();
+            CropRegion.EKind region = chooseRegion(current, level, pixelsPerVirtualPixel);
             boolean whole = region == CropRegion.EKind.WHOLE
                     || (drawMode == ESVGDrawMode.TEXTURE && canBeImage(region));
-            current.prepare(whole ? level : regionChoice.fallback(), ScreenPixels.PerVirtualPixel());
+            current.prepare(whole ? level : regionChoice.fallback(), pixelsPerVirtualPixel);
         }
         return this;
     }
@@ -514,7 +516,8 @@ public final class SVGRenderer extends Renderer implements ITintable {
     /**
      * Fixes the size of the image in texture mode, in pixels of the image (both at least 1; beyond the largest texture
      * of the GPU, it is bounded): stretched onto the size of the renderer, never made again on a zoom. By default the
-     * size follows the size drawn on screen by steps ({@link #clearTextureSize}).
+     * size follows the size drawn on screen by steps ({@link #clearTextureSize}). A {@code non-scaling-stroke} is
+     * stretched with the image.
      *
      * @throws IllegalArgumentException for a side under 1
      */
@@ -700,7 +703,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
     private SVGGeometry drawAt(SVGGeometryCache.Entry current, int level) {
         int ceiling = instanceCeiling.of(current);
         int pixelsPerVirtualPixel = ScreenPixels.PerVirtualPixel();
-        CropRegion.EKind region = chooseRegion(current, level);
+        CropRegion.EKind region = chooseRegion(current, level, pixelsPerVirtualPixel);
         if (drawMode == ESVGDrawMode.TEXTURE) {
             imageable = canBeImage(region);
             if (imageable)
@@ -730,7 +733,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
     }
 
     // The choice of a region at the level for the view of the reference camera (or of the current view)
-    private CropRegion.EKind chooseRegion(SVGGeometryCache.Entry current, int level) {
+    private CropRegion.EKind chooseRegion(SVGGeometryCache.Entry current, int level, int pixelsPerVirtualPixel) {
         Camera camera = getReferenceCamera() != null ? getReferenceCamera() : Views.current().camera2D();
         Matrix4fc model = modelMatrix();
         ((Matrix4f) camera.getProjection().getObject()).mul((Matrix4f) camera.getView().getObject(), rootToClip);
@@ -739,7 +742,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
         innerMatrix.m00(inner.m00()).m01(inner.m01()).m10(inner.m10()).m11(inner.m11()).m30(inner.m20())
                 .m31(inner.m21());
         rootToClip.mul(innerMatrix);
-        current.box(documentBox);
+        current.box(pixelsPerVirtualPixel, documentBox);
         return regionChoice.choose(rootToClip, documentBox[0], documentBox[1], documentBox[2], documentBox[3],
                 level);
     }

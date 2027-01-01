@@ -3,10 +3,12 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 import io.github.mightycode.mightylib.graphics.path.PathCrop;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
+import io.github.mightycode.mightylib.resources.svg.ESVGAnimatedAttribute;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGGroup;
 import io.github.mightycode.mightylib.resources.svg.SVGNode;
+import io.github.mightycode.mightylib.resources.svg.SVGStyle;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayList;
@@ -489,7 +491,13 @@ public final class SVGGeometryCache {
             }
             return false;
         }
-        return node.style().nonScalingStroke();
+        SVGStyle style = node.style();
+        // Painted and wide, by the file or by its animations
+        return style.nonScalingStroke()
+                && (style.strokeWidth() > 0f
+                        || SVGTimeline.AnimatedSource(node, ESVGAnimatedAttribute.STROKE_WIDTH) != null)
+                && (!style.stroke().isNone()
+                        || SVGTimeline.AnimatedSource(node, ESVGAnimatedAttribute.STROKE) != null);
     }
 
     // True when the region holds the whole view (both in user units of the root)
@@ -574,19 +582,11 @@ public final class SVGGeometryCache {
         }
 
         /*
-         * The geometry to draw now for the level: the level itself once built, else the nearest level built (the finer
-         * one between two as near), else null; the level is asked when missing. Marks what it returns as drawn during
-         * this frame. On a surface of one pixel per virtual pixel.
-         */
-        public SVGGeometry draw(int level) {
-            return draw(level, PathDetail.MAX_LEVEL, 1);
-        }
-
-        /*
-         * As draw(level) for a level at most the ceiling, but while it builds the nearest level built at most the
-         * ceiling is drawn first (a renderer whose instance geometry failed at a finer level), any level built when
-         * none is; on a surface of pixelsPerVirtualPixel, the levels built for another scale drawn after those of its
-         * own
+         * The geometry to draw now for the level on a surface of pixelsPerVirtualPixel: the level itself once built,
+         * else the nearest level built (the finer one between two as near), else null; the level is asked when
+         * missing. While it builds, a level at most the ceiling is drawn first (a renderer whose instance geometry
+         * failed at a finer level), then any; the levels built for another scale after those of its own. Marks what it
+         * returns as drawn during this frame.
          */
         public SVGGeometry draw(int level, int ceiling, int pixelsPerVirtualPixel) {
             if (dropped)
@@ -714,18 +714,28 @@ public final class SVGGeometryCache {
 
         /*
          * The box of the document in user units of the root at out[0..3]: the box of a level built (nearly the same
-         * at every level: SVGImageAim), its viewBox before any
+         * at every level: SVGImageAim) for the scale of the surface (a clipped non-scaling stroke is as many times
+         * wider), else for another one, its viewBox before any
          */
-        public void box(float[] out) {
+        public void box(int pixelsPerVirtualPixel, float[] out) {
+            int scale = pixelScale(pixelsPerVirtualPixel);
+            SVGGeometry boxed = null;
             for (int slot = 0; slot < count; ++slot) {
-                if (states[slot] == BUILT && exponents[slot] == WHOLE && geometries[slot].hasBox()) {
-                    SVGGeometry geometry = geometries[slot];
-                    out[0] = geometry.minX();
-                    out[1] = geometry.minY();
-                    out[2] = geometry.maxX();
-                    out[3] = geometry.maxY();
-                    return;
+                if (states[slot] != BUILT || exponents[slot] != WHOLE || !geometries[slot].hasBox())
+                    continue;
+                if (scales[slot] == scale) {
+                    boxed = geometries[slot];
+                    break;
                 }
+                if (boxed == null)
+                    boxed = geometries[slot];
+            }
+            if (boxed != null) {
+                out[0] = boxed.minX();
+                out[1] = boxed.minY();
+                out[2] = boxed.maxX();
+                out[3] = boxed.maxY();
+                return;
             }
             out[0] = document.viewBoxX();
             out[1] = document.viewBoxY();

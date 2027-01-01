@@ -50,6 +50,11 @@ class SVGGeometryCacheTest {
         return SVGTestAccess.data(name, SVGTestAccess.readBody(BODY));
     }
 
+    // Drawn on a surface of one pixel per virtual pixel
+    private static SVGGeometry draw(SVGGeometryCache.Entry entry, int level) {
+        return entry.draw(level, PathDetail.MAX_LEVEL, 1);
+    }
+
     // The builds asked, then their publications
     private void build() {
         workers.runAll();
@@ -60,22 +65,22 @@ class SVGGeometryCacheTest {
     void nearestLevelBuiltWhileTheAskedOneIsBuilding() {
         SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
         assertFalse(entry.isReady());
-        assertNull(entry.draw(3));
+        assertNull(draw(entry, 3));
         assertEquals(1, cache.pendingBuilds());
         build();
         assertEquals(0, cache.pendingBuilds());
         assertTrue(entry.isReady());
-        assertEquals(3, entry.draw(3).level());
+        assertEquals(3, draw(entry, 3).level());
 
         // Level 5 asked: the level 3 drawn until it is built
-        assertEquals(3, entry.draw(5).level());
+        assertEquals(3, draw(entry, 5).level());
         assertEquals("building", entry.state(5, 1));
         cache.beginFrame();
         assertEquals(1, cache.lastFrameNearest());
         build();
-        assertEquals(5, entry.draw(5).level());
+        assertEquals(5, draw(entry, 5).level());
         // Between two as near, the finer one (level 4 asked meanwhile)
-        assertEquals(5, entry.draw(4).level());
+        assertEquals(5, draw(entry, 4).level());
         assertEquals(2, cache.totalBuilds());
         assertArrayEquals(new int[]{3, 4, 5}, entry.levels(1));
     }
@@ -85,10 +90,10 @@ class SVGGeometryCacheTest {
     @Test
     void aCeilingDrawsTheCoarserLevelWhileItsLevelBuilds() {
         SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
-        entry.draw(3);
-        entry.draw(6);
+        draw(entry, 3);
+        draw(entry, 6);
         build();
-        assertEquals(6, entry.draw(5).level());
+        assertEquals(6, draw(entry, 5).level());
         assertEquals(3, entry.draw(5, 5, 1).level());
         // None at most the ceiling: the nearest of all
         assertEquals(3, entry.draw(2, 2, 1).level());
@@ -103,7 +108,7 @@ class SVGGeometryCacheTest {
                 SVGTestAccess.read("<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 0 100 50'>"
                         + "<circle cx='50' cy='50' r='40' fill='none' stroke='black' stroke-width='20'/></svg>")));
         assertEquals(90f, entry.extent());
-        entry.draw(0);
+        draw(entry, 0);
         build();
         // The bottom of the stroke, 100, flattened at the level 0
         assertTrue(entry.extent() > 99f && entry.extent() <= 100f, String.valueOf(entry.extent()));
@@ -152,11 +157,54 @@ class SVGGeometryCacheTest {
         assertEquals(List.of(), problems);
     }
 
+    // An unpainted stroke, or one of no width, has no width to follow; one its animations paint does
+    @Test
+    void onlyAFixedStrokeThatIsPaintedFollowsTheSurface() {
+        String line = "<line x1='10' y1='50' x2='90' y2='50' vector-effect='non-scaling-stroke'";
+        String fill = "<rect width='20' height='20'/>";
+        assertEquals(1, fixedScale(fill + line + " stroke-width='4'/>"));
+        assertEquals(1, fixedScale(fill + line + " stroke='black' stroke-width='0'/>"));
+        assertEquals(3, fixedScale(fill + line + " stroke='black' stroke-width='4'/>"));
+        assertEquals(3, fixedScale(fill + line + " stroke='black' stroke-width='0'><animate"
+                + " attributeName='stroke-width' from='0' to='4' dur='1s'/></line>"));
+        assertEquals(3, fixedScale(fill + line + " stroke-width='4'><animate attributeName='stroke'"
+                + " from='red' to='blue' dur='1s'/></line>"));
+    }
+
+    private int fixedScale(String body) {
+        return cache.entry(SVGTestAccess.data("stroke.svg", SVGTestAccess.readBody(body))).pixelScale(3);
+    }
+
+    // The box a view is compared to: a clipped fixed stroke, turned into a fill, is wider on a finer surface
+    @Test
+    void theBoxIsTheOneOfTheScaleOfTheSurface() {
+        SVGGeometryCache.Entry entry = cache.entry(SVGTestAccess.data("clipped.svg", SVGTestAccess.readBody(
+                "<clipPath id='half'><rect width='50' height='100'/></clipPath><line x1='10' y1='50' x2='90' y2='50'"
+                        + " stroke='black' stroke-width='4' vector-effect='non-scaling-stroke'"
+                        + " clip-path='url(#half)'/>")));
+        draw(entry, 2);
+        build();
+        float[] box = new float[4];
+        entry.box(1, box);
+        float height = box[3] - box[1];
+        // None of this surface yet: the one drawn meanwhile
+        entry.box(3, box);
+        assertEquals(height, box[3] - box[1]);
+
+        entry.draw(2, PathDetail.MAX_LEVEL, 3);
+        build();
+        entry.box(3, box);
+        assertEquals(entry.built(2, 3).maxY(), box[3]);
+        assertTrue(box[3] - box[1] > 2.5f * height, (box[3] - box[1]) + " after " + height);
+        entry.box(1, box);
+        assertEquals(height, box[3] - box[1]);
+    }
+
     @Test
     void whatIsNotSeenAndTheRegionsAskTheScaleOfTheSurface() {
         SVGGeometryCache.Entry entry = cache.entry(SVGTestAccess.data("fixed.svg",
                 SVGTestAccess.readBody(FIXED_BODY)));
-        entry.draw(2);
+        draw(entry, 2);
         build();
         // Out of the view: its strokes give the reach by which it is culled
         assertEquals(1, entry.drawBuilt(2, PathDetail.MAX_LEVEL, 3).pixelScale());
@@ -224,7 +272,7 @@ class SVGGeometryCacheTest {
     @Test
     void aPreviousRegionIsDrawnOnlyWhileItCoversTheView() {
         SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
-        entry.draw(2);
+        draw(entry, 2);
         build();
         entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, 1, null);
         build();
@@ -258,7 +306,7 @@ class SVGGeometryCacheTest {
     void regionsAreDroppedByTheBudgetAndWithTheDocument() {
         SVGData data = data("coin.svg");
         SVGGeometryCache.Entry entry = cache.entry(data);
-        entry.draw(2);
+        draw(entry, 2);
         build();
         entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, 1, null);
         build();
@@ -268,7 +316,7 @@ class SVGGeometryCacheTest {
         // Beyond the budget, the region drawn the longest ago is dropped, never one of the current frame
         cache.setBudget(held - 1);
         cache.beginFrame();
-        entry.draw(2);
+        draw(entry, 2);
         entry.drawRegion(10, 3, 12, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, 1, null);
         build();
         assertNull(entry.regionState(10, 3, 11, 6));
@@ -292,20 +340,20 @@ class SVGGeometryCacheTest {
         SVGGeometryCache.Entry entry = cache.entry(data);
         assertSame(entry, cache.entry(data));
         entry.prepare(2, 1);
-        entry.draw(2);
-        entry.draw(2);
+        draw(entry, 2);
+        draw(entry, 2);
         entry.prepare(2, 1);
         assertEquals(1, workers.size());
         assertEquals(1, cache.pendingBuilds());
         build();
         assertTrue(entry.isBuilt(2));
-        entry.draw(2);
+        draw(entry, 2);
         assertEquals(0, workers.size());
 
         // Another data of the same document: its own entry
         SVGGeometryCache.Entry other = cache.entry(SVGTestAccess.data("other.svg", data.document()));
         assertNotSame(entry, other);
-        other.draw(2);
+        draw(other, 2);
         assertEquals(1, workers.size());
     }
 
@@ -325,7 +373,7 @@ class SVGGeometryCacheTest {
         SVGGeometryCache.Entry[] entries = new SVGGeometryCache.Entry[3];
         for (int i = 0; i < 3; ++i) {
             entries[i] = cache.entry(data("icon" + i + ".svg"));
-            entries[i].draw(0);
+            draw(entries[i], 0);
             build();
             cache.beginFrame();
         }
@@ -333,10 +381,10 @@ class SVGGeometryCacheTest {
         assertEquals(3 * one, cache.bytes());
 
         // Each drawn again, the second one the longest ago
-        entries[1].draw(0);
+        draw(entries[1], 0);
         cache.beginFrame();
-        entries[0].draw(0);
-        entries[2].draw(0);
+        draw(entries[0], 0);
+        draw(entries[2], 0);
         cache.beginFrame();
         cache.setBudget(2 * one + one / 2);
         assertEquals(2 * one, cache.bytes());
@@ -347,7 +395,7 @@ class SVGGeometryCacheTest {
         assertEquals(1, cache.totalDropped());
         // Asked again: built again
         SVGGeometryCache.Entry again = cache.entry(entries[1].data());
-        assertNull(again.draw(0));
+        assertNull(draw(again, 0));
         assertEquals(1, workers.size());
     }
 
@@ -355,31 +403,31 @@ class SVGGeometryCacheTest {
     void levelDrawnDuringTheFrameNeverDropped() {
         cache.setBudget(0);
         SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
-        entry.draw(0);
+        draw(entry, 0);
         build();
         // Published during the frame, then drawn: kept over the budget
-        assertNotNull(entry.draw(0));
+        assertNotNull(draw(entry, 0));
         cache.setBudget(0);
-        assertNotNull(entry.draw(0));
+        assertNotNull(draw(entry, 0));
         assertTrue(cache.bytes() > 0);
 
         cache.beginFrame();
         cache.setBudget(0);
         assertEquals(0, cache.bytes());
         assertFalse(entry.isCurrent());
-        assertNull(entry.draw(0));
+        assertNull(draw(entry, 0));
     }
 
     @Test
     void documentReplacedByAReloadDropped() {
         SVGData data = data("coin.svg");
         SVGGeometryCache.Entry entry = cache.entry(data);
-        entry.draw(0);
+        draw(entry, 0);
         build();
         assertTrue(cache.bytes() > 0);
 
         // A build of the old document still running when the document changes
-        entry.draw(4);
+        draw(entry, 4);
         SVGTestAccess.setDocument(data, SVGTestAccess.readBody(BODY));
         assertFalse(entry.isCurrent());
         SVGGeometryCache.Entry reloaded = cache.entry(data);
@@ -388,11 +436,11 @@ class SVGGeometryCacheTest {
         assertFalse(reloaded.isReady());
         build();
         assertEquals(0, cache.bytes());
-        assertNull(entry.draw(0));
+        assertNull(draw(entry, 0));
         assertEquals(0, cache.pendingBuilds());
 
         // Unloaded: no entry, the old one dropped by the next trim
-        reloaded.draw(0);
+        draw(reloaded, 0);
         build();
         SVGTestAccess.setDocument(data, null);
         cache.setBudget(SVGGeometryCache.DEFAULT_BUDGET);
@@ -410,9 +458,9 @@ class SVGGeometryCacheTest {
         SVGGradientRows rows = cache.gradientRows();
         SVGData data = SVGTestAccess.data("gradients.svg", SVGTestAccess.readBody(gradients));
         SVGGeometryCache.Entry entry = cache.entry(data);
-        entry.draw(0);
+        draw(entry, 0);
         build();
-        SVGGeometry geometry = entry.draw(0);
+        SVGGeometry geometry = draw(entry, 0);
         assertArrayEquals(new int[]{0, 1}, entry.gradientRows(geometry));
         assertEquals(2, rows.rowCount());
         // The ramps copied into the table are dropped from the geometry and from the budget of the cache
@@ -423,18 +471,18 @@ class SVGGeometryCacheTest {
 
         // Without gradients: no rows
         SVGGeometryCache.Entry plain = cache.entry(data("plain.svg"));
-        plain.draw(0);
+        draw(plain, 0);
         build();
-        assertNull(plain.gradientRows(plain.draw(0)));
+        assertNull(plain.gradientRows(draw(plain, 0)));
         assertEquals(2, rows.rowCount());
 
         // A reload drops the level drawn this frame: its rows are not given to the new document before the next one
         SVGTestAccess.setDocument(data, SVGTestAccess.readBody(gradients));
         SVGGeometryCache.Entry reloaded = cache.entry(data);
         assertEquals(0, rows.rowCount());
-        reloaded.draw(0);
+        draw(reloaded, 0);
         build();
-        assertArrayEquals(new int[]{2, 3}, reloaded.gradientRows(reloaded.draw(0)));
+        assertArrayEquals(new int[]{2, 3}, reloaded.gradientRows(draw(reloaded, 0)));
         assertNull(entry.gradientRows(geometry));
 
         // A level dropped by the budget gives its rows back too; free again from the next frame
@@ -444,9 +492,9 @@ class SVGGeometryCacheTest {
         assertEquals(0, rows.rowCount());
         cache.setBudget(SVGGeometryCache.DEFAULT_BUDGET);
         SVGGeometryCache.Entry again = cache.entry(data);
-        again.draw(0);
+        draw(again, 0);
         build();
-        int[] reused = again.gradientRows(again.draw(0));
+        int[] reused = again.gradientRows(draw(again, 0));
         assertEquals(2, reused.length);
         assertTrue(reused[0] < 4 && reused[1] < 4);
         assertEquals(List.of(), problems);
@@ -457,7 +505,7 @@ class SVGGeometryCacheTest {
         SVGData data = SVGTestAccess.data("gradients.svg", SVGTestAccess.readBody("<defs><radialGradient id='g'>"
                 + "<stop offset='0' stop-color='#ffffff'/><stop offset='1' stop-color='#000000'/></radialGradient>"
                 + "</defs><circle cx='5' cy='5' r='5' fill='url(#g)'/>"));
-        cache.entry(data).draw(0);
+        draw(cache.entry(data), 0);
         build();
         assertEquals(1, cache.gradientRows().rowCount());
         cache.close();
@@ -481,14 +529,14 @@ class SVGGeometryCacheTest {
                 + "<stop offset='1' stop-color='#0000ff'/></linearGradient></defs>"
                 + "<rect width='10' height='10' fill='url(#g)' stroke='black'/>";
         SVGData second = SVGTestAccess.data("second.svg", SVGTestAccess.readBody(linear));
-        cache.entry(first).draw(0);
+        draw(cache.entry(first), 0);
         build();
         SVGGeometryCache.Entry entry = cache.entry(second);
-        entry.draw(0);
+        draw(entry, 0);
         build();
 
         assertEquals(2, sender.sent.size());
-        SVGGeometry geometry = entry.draw(0);
+        SVGGeometry geometry = draw(entry, 0);
         assertSame(geometry, sender.sent.get(1));
         assertEquals(new TreeSet<>(List.of(0, 2)), sender.gradients.get(1));
         assertTrue(geometry.isSent());
@@ -509,7 +557,7 @@ class SVGGeometryCacheTest {
         cache.setBudget(0);
         assertEquals(2, sender.released.size());
         cache.setBudget(SVGGeometryCache.DEFAULT_BUDGET);
-        cache.entry(first).draw(0);
+        draw(cache.entry(first), 0);
         build();
         cache.close();
         assertEquals(3, sender.released.size());
@@ -538,9 +586,9 @@ class SVGGeometryCacheTest {
         Logger.AddListener(all);
         try {
             SVGGeometryCache.Entry entry = cache.entry(data("full.svg"));
-            entry.draw(0);
+            draw(entry, 0);
             build();
-            assertNull(entry.draw(0));
+            assertNull(draw(entry, 0));
             assertEquals("failed", entry.state(0, 1));
             assertEquals(0, workers.size());
             assertEquals(0, cache.bytes());
@@ -590,9 +638,9 @@ class SVGGeometryCacheTest {
             return builder.build(document, level, scale, crop, reference, name);
         });
         SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
-        entry.draw(0);
+        draw(entry, 0);
         build();
-        assertEquals(0, entry.draw(6).level());
+        assertEquals(0, draw(entry, 6).level());
         build();
         assertEquals("failed", entry.state(6, 1));
         assertEquals(1, problems.size());
@@ -602,7 +650,7 @@ class SVGGeometryCacheTest {
 
         // The nearest level drawn, nothing asked again
         for (int i = 0; i < 3; ++i)
-            assertEquals(0, entry.draw(6).level());
+            assertEquals(0, draw(entry, 6).level());
         assertEquals(0, workers.size());
         assertEquals(1, problems.size());
     }
@@ -614,7 +662,7 @@ class SVGGeometryCacheTest {
             throw new OutOfMemoryError("test: no memory for the level " + level);
         });
         SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
-        assertNull(entry.draw(3));
+        assertNull(draw(entry, 3));
         assertThrows(OutOfMemoryError.class, workers::runOne);
         mainThread.runAll();
         assertEquals(0, cache.pendingBuilds());
@@ -623,15 +671,15 @@ class SVGGeometryCacheTest {
         assertTrue(problems.get(0).message().contains("level of detail 3"), problems.get(0).message());
 
         // Not built again
-        assertNull(entry.draw(3));
+        assertNull(draw(entry, 3));
         assertEquals(0, workers.size());
     }
 
     @Test
     void buildEndingAfterTheEngineStopsIgnored() {
         SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
-        entry.draw(0);
-        entry.draw(2);
+        draw(entry, 0);
+        draw(entry, 2);
         // The first build ends before the stop, published after it; the second ends after it
         workers.runOne();
         cache.close();
@@ -640,7 +688,7 @@ class SVGGeometryCacheTest {
         assertEquals(0, cache.bytes());
         assertEquals(0, cache.entryCount());
         assertFalse(entry.isCurrent());
-        assertNull(entry.draw(0));
+        assertNull(draw(entry, 0));
         assertEquals(0, workers.size());
         assertEquals(List.of(), problems);
     }
@@ -649,10 +697,10 @@ class SVGGeometryCacheTest {
     void geometryOfTheCacheIsTheOneOfTheBuilder() {
         SVGData data = data("coin.svg");
         SVGGeometryCache.Entry entry = cache.entry(data);
-        entry.draw(1);
+        draw(entry, 1);
         build();
         SVGGeometry expected = new SVGGeometryBuilder().build(data.document(), 1, "coin.svg");
-        SVGGeometry geometry = entry.draw(1);
+        SVGGeometry geometry = draw(entry, 1);
         assertSame(data.document(), geometry.document());
         assertArrayEquals(expected.bases(), geometry.bases());
         assertArrayEquals(expected.indices(), geometry.indices());

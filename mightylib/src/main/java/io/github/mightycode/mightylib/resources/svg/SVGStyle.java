@@ -157,7 +157,7 @@ public final class SVGStyle {
         return strokeDashOffset;
     }
 
-    /** True for {@code vector-effect: non-scaling-stroke}: the stroke width is in screen units, not scaled. */
+    /** True for {@code vector-effect: non-scaling-stroke}: the stroke width is in virtual pixels, not scaled. */
     public boolean nonScalingStroke() {
         return nonScalingStroke;
     }
