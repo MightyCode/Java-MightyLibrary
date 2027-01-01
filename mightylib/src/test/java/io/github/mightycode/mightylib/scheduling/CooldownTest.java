@@ -103,6 +103,43 @@ class CooldownTest {
     }
 
     @Test
+    void aReducedWaitAdvancesAsIfTheTimeHadPassed() {
+        cooldown.start();
+        cooldown.reduce(0.5f);
+        assertEquals(1.5f, cooldown.remaining());
+        assertEquals(0.25f, cooldown.progress());
+        clock.tick(0.5f);
+        cooldown.reduce(0.5f);
+        assertEquals(0.5f, cooldown.remaining());
+        assertEquals(0.75f, cooldown.progress());
+        clock.tick(0.5f);
+        assertTrue(cooldown.tryUse());
+        assertEquals(2, cooldown.remaining(), "the next wait is whole");
+        assertEquals(0, cooldown.progress());
+    }
+
+    @Test
+    void reducedByMoreThanWhatIsLeftItIsReady() {
+        cooldown.start();
+        cooldown.reduce(5);
+        assertTrue(cooldown.isReady());
+        assertEquals(0, cooldown.remaining());
+        assertEquals(1, cooldown.progress());
+    }
+
+    @Test
+    void aReductionWhenReadyIsNotKeptForTheNextWait() {
+        cooldown.reduce(1);
+        assertTrue(cooldown.tryUse());
+        assertEquals(2, cooldown.remaining());
+        clock.tick(3);
+        cooldown.reduce(1);
+        assertTrue(cooldown.isReady());
+        cooldown.start();
+        assertEquals(2, cooldown.remaining());
+    }
+
+    @Test
     void withoutDurationItIsAlwaysReady() {
         cooldown.setDuration(0);
         assertTrue(cooldown.tryUse());
@@ -115,6 +152,7 @@ class CooldownTest {
         for (float seconds : new float[]{-1, Float.NaN, Float.POSITIVE_INFINITY}) {
             assertThrows(IllegalArgumentException.class, () -> new Cooldown(seconds, clock));
             assertThrows(IllegalArgumentException.class, () -> cooldown.setDuration(seconds));
+            assertThrows(IllegalArgumentException.class, () -> cooldown.reduce(seconds));
         }
         assertEquals(2, cooldown.duration());
         assertThrows(NullPointerException.class, () -> new Cooldown(1, null));
