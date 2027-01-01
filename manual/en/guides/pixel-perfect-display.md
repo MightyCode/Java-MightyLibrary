@@ -123,7 +123,7 @@ whole game (three backgrounds, lights, shadows, a glow on the full screen), on a
 | 2400 x 1350 (factor 5) | 0.18 ms | 0.48 ms |
 
 A frame at 60 images per second has 16.7 ms. A small card takes many times longer: measure your game on the smallest
-one you aim at, with `?stats frameGpuMs`, the time of the card for a frame. A card with little to do slows down, and
+one you aim at, with `stats frameGpuMs`, the time of the card for a frame. A card with little to do slows down, and
 its milliseconds grow: compare the two surfaces in the same run.
 
 The scene `Submarine2D` of the [demo](../reference/demo-scenes.md) is this game: its pause has the option.

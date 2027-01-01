@@ -58,8 +58,8 @@ does not shimmer; on a [surface as fine as the window](pixel-perfect-display.md#
 of that pixel the window can show. [[api:RepeatedImageRenderer#setPixelSnap|setPixelSnap]] forces it or turns it off (see
 [Pixel-perfect display](pixel-perfect-display.md)). Several backgrounds at different speeds gain the most from the fine
 surface: each goes forward by its own pixels of the window, instead of jumping by a large pixel at its own moment (see
-[Let the player choose](pixel-perfect-display.md#let-the-player-choose)). The marks are not rounded: with an image scale above 1, turn the
-rounding off if you see them slide on the ground.
+[Let the player choose](pixel-perfect-display.md#let-the-player-choose)). The marks are not rounded: with an image scale
+above 1, turn the rounding off if you see them slide on the ground.
 
 ## Repeat a texture by itself
 
