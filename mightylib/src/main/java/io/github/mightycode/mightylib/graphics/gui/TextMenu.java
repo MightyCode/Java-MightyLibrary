@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,8 +24,8 @@ import java.util.function.Consumer;
  * A column of texts to choose from: a title menu, a pause menu. One entry is always selected as long as one is visible
  * and enabled; Up and Down ({@link MenuActions}, or setupActions), or the mouse moving over a row, move the selection,
  * and the mouse leaving the menu keeps it. An entry validated runs its action at the end of update. By default the
- * selected entry is written "&gt; label &lt;" (style()). For rows of sliders or choices, or buttons in a grid:
- * {@link GUIGroup}.
+ * selected entry is written "&gt; label &lt;" (style()). Left and Right change the value an entry shows
+ * ({@link TextMenuEntry#onSide}). For rows of sliders or choices, or buttons in a grid: {@link GUIGroup}.
  *
  * <p>The scene calls update once a tick, then display, and unload at its end. Main thread of the engine. Setters
  * return this menu.
@@ -32,12 +33,15 @@ import java.util.function.Consumer;
 public final class TextMenu {
     // The rows by default, in lines of the font
     private static final float DEFAULT_SPACING = 1.5f;
+    // Left and Right by default, in seconds: slow enough to read each value
+    private static final float SIDE_DELAY = 0.5f, SIDE_INTERVAL = 0.3f;
 
     private final WindowContext context;
     private final Camera2D camera;
     // The buttons of the entries, in the same order
     private final GUIGroup group;
     private final List<TextMenuEntry> entries = new ArrayList<>();
+    private InputAction left = MenuActions.LEFT, right = MenuActions.RIGHT;
 
     // The style by default, unloaded by the menu; null once another one is given
     private ButtonStyle ownStyle;
@@ -60,8 +64,9 @@ public final class TextMenu {
     public TextMenu(WindowContext context, Camera2D camera) {
         this.context = Objects.requireNonNull(context, "context");
         this.camera = Objects.requireNonNull(camera, "camera");
-        group = new GUIGroup(context).setupActions(MenuActions.UP, MenuActions.DOWN, null, null, MenuActions.VALIDATE,
+        group = new GUIGroup(context).setupActions(MenuActions.UP, MenuActions.DOWN, left, right, MenuActions.VALIDATE,
                 null, null, null);
+        setSideKeyRepeat(SIDE_DELAY, SIDE_INTERVAL);
         ownStyle = ButtonStyle.textOnly().setTextDecoration(EGUIState.HOVERED, "> ", " <");
         style = ownStyle;
     }
@@ -127,12 +132,23 @@ public final class TextMenu {
 
     /**
      * The actions read instead of those of {@link MenuActions}: those that move the selection (held: they repeat,
-     * setKeyRepeat; null for none) and those that validate the selected entry wherever the mouse is. The clicks are
-     * given to setClickActions.
+     * setKeyRepeat; null for none) and those that validate the selected entry wherever the mouse is. Left and Right
+     * are given to setSideActions, the clicks to setClickActions.
      */
     public TextMenu setupActions(InputAction up, InputAction down, InputAction... validate) {
-        group.setupActions(up, down, null, null, null, null, null, null);
+        group.setupActions(up, down, left, right, null, null, null, null);
         group.setValidateActions(validate);
+        return this;
+    }
+
+    /**
+     * The actions told to the selected entry ({@link TextMenuEntry#onSide}), those of {@link MenuActions} by default;
+     * held, they repeat (setSideKeyRepeat); null for none.
+     */
+    public TextMenu setSideActions(InputAction left, InputAction right) {
+        this.left = left;
+        this.right = right;
+        group.setSideActions(left, right);
         return this;
     }
 
@@ -165,7 +181,18 @@ public final class TextMenu {
      * keyboard of the system types ({@link KeyRepeat}).
      */
     public TextMenu setKeyRepeat(float delay, float interval) {
-        group.setKeyRepeat(delay, interval);
+        group.setKeyRepeat(EDirection.Up, delay, interval);
+        group.setKeyRepeat(EDirection.Down, delay, interval);
+        return this;
+    }
+
+    /**
+     * Left and Right held are told to the selected entry again: after the delay, then at each interval, in seconds;
+     * 0.5 then 0.3 by default, to read each value.
+     */
+    public TextMenu setSideKeyRepeat(float delay, float interval) {
+        group.setKeyRepeat(EDirection.Left, delay, interval);
+        group.setKeyRepeat(EDirection.Right, delay, interval);
         return this;
     }
 

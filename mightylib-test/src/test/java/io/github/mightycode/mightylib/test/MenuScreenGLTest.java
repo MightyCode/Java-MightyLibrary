@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
+import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.main.EngineConfig;
@@ -9,6 +10,7 @@ import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
@@ -120,6 +122,32 @@ class MenuScreenGLTest {
         key(runner, GLFW_KEY_ENTER);
         assertTrue(scene.screens().isEmpty(), "Yes");
         assertEquals(List.of("restart, 1 open", "quit"), scene.done);
+    }
+
+    // The screen stays open and nothing of the scene under it is asked
+    @Test
+    void anEntryShowsAValueChangedByLeftAndRight(SceneRunner runner) {
+        Stage scene = started(runner);
+        int[] level = {1};
+        MenuScreen screen = new MenuScreen().setupMenu(menu -> {
+            TextMenuEntry entry = menu.entries().get(0);
+            entry.onSide(direction -> {
+                level[0] += direction == EDirection.Right ? 1 : -1;
+                entry.setLabel("Level: " + level[0]);
+            });
+        }).addKeepingOpen("Level: 1", () -> scene.done.add("validated")).add("Close");
+        scene.screens().open(screen);
+        runner.frames(2);
+
+        key(runner, GLFW_KEY_RIGHT);
+        key(runner, GLFW_KEY_RIGHT);
+        key(runner, GLFW_KEY_LEFT);
+        assertEquals("Level: 2", screen.menu().entries().get(0).label());
+        assertEquals(List.of(), scene.done);
+        key(runner, GLFW_KEY_DOWN);
+        key(runner, GLFW_KEY_RIGHT);
+        assertEquals(2, level[0], "another entry is selected");
+        assertSame(screen, scene.screens().top());
     }
 
     private static void assertHeard(String... expected) {
