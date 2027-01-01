@@ -10,6 +10,9 @@ import java.util.function.Predicate;
  * image read is the surface of the view and the last one written is the surface of the view again; between them the
  * image goes from one surface of the chain to the other. An image written once can't be read and written in the
  * surface of the view: it goes into a surface of the chain, copied back (copies() is 1).
+ *
+ * On an image of several pixels per virtual pixel, the passes that write into a work surface read the image given to
+ * their effect and the glow of the view reduced to virtual pixels: the image once per effect, the glow once per frame.
  */
 final class ScreenEffectPasses {
     // The surface of the view, and the two surfaces of the chain
@@ -25,11 +28,14 @@ final class ScreenEffectPasses {
     private int count;
     // How many times the image of the chain is written
     private int writes;
+    // Pixels of the image of the view per virtual pixel
+    private int pixelScale = 1;
 
     // The passes of the effects of the list that want to be drawn and are ready, for a view of this size in virtual
     // pixels, whose image has pixelScale pixels per virtual pixel: their count
     int build(ScreenEffectList list, Predicate<ScreenEffect2D> ready, int width, int height, int pixelScale) {
         clear();
+        this.pixelScale = pixelScale;
         for (int i = 0; i < list.size(); ++i) {
             ScreenEffect2D effect = list.get(i);
             if (!effect.wanted() || !ready.test(effect))
@@ -119,6 +125,42 @@ final class ScreenEffectPasses {
     // What the pass reads and writes in the work surfaces of its effect, its mix, the images it reads besides
     ScreenEffectRoute route(int pass) {
         return routes[pass];
+    }
+
+    // The pass reads the image given to its effect reduced to virtual pixels
+    boolean readsReducedInput(int pass) {
+        return isReduced(pass) && routes[pass].readsGiven();
+    }
+
+    // The pass reads the glow of the view reduced to virtual pixels, when something glows
+    boolean readsReducedGlow(int pass) {
+        return isReduced(pass) && routes[pass].readsGlow();
+    }
+
+    private boolean isReduced(int pass) {
+        return pixelScale > 1 && routes[pass].target() != null && !routes[pass].isFine();
+    }
+
+    // The image given to the effect is reduced before this pass: the first of the effect that reads it so
+    boolean reducesInput(int pass) {
+        if (!readsReducedInput(pass))
+            return false;
+        for (int i = pass - 1; i >= 0 && effects[i] == effects[pass]; --i) {
+            if (readsReducedInput(i))
+                return false;
+        }
+        return true;
+    }
+
+    // The glow is reduced before this pass: the first of the frame that reads it so
+    boolean reducesGlow(int pass) {
+        if (!readsReducedGlow(pass))
+            return false;
+        for (int i = 0; i < pass; ++i) {
+            if (readsReducedGlow(i))
+                return false;
+        }
+        return true;
     }
 
     // Where the image given to the effect of the pass is: VIEW, FIRST or SECOND (for an effect that routes no pass,

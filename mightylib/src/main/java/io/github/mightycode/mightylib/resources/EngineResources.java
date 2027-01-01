@@ -61,8 +61,10 @@ public final class EngineResources {
     public static final String MULTI_COLORED_SHAPE_2D = "multiColoredShape2D";
     public static final String COLORED_TEXT = "coloredText";
     public static final String POST_PROCESSING = "postProcessing";
-    // Full screen effects (ScreenEffects2D): the copy of an image, then the effects of the engine
+    // Full screen effects (ScreenEffects2D): the copy of an image, its reduction to virtual pixels, then the effects of
+    // the engine
     public static final String SCREEN_COPY = "screenCopy";
+    public static final String SCREEN_REDUCE = "screenReduce";
     public static final String SCREEN_INVERT = "screenInvert";
     public static final String SCREEN_VIGNETTE = "screenVignette";
     public static final String SCREEN_VEIL = "screenVeil";
@@ -82,7 +84,8 @@ public final class EngineResources {
             POINTS_2D, GRID_2D, STROKE_2D, SPRITE_2D, SPRITE_2D_INSTANCED,
             SHAPE_2D_BATCH, POINTS_2D_BATCH, STROKE_2D_BATCH, SVG_2D, SVG_2D_BATCH, LIGHT_2D, AMBIENT_LIGHT_2D,
             AIR_LIGHT_2D, OCCLUSION_REDUCE, PARTICLE_2D, MULTI_COLORED_SHAPE_2D, COLORED_TEXT, POST_PROCESSING,
-            SCREEN_COPY, SCREEN_INVERT, SCREEN_VIGNETTE, SCREEN_VEIL, SCREEN_GRADING, SCREEN_BLUR, SCREEN_SHAKE, SCREEN_BLOOM,
+            SCREEN_COPY, SCREEN_REDUCE, SCREEN_INVERT, SCREEN_VIGNETTE, SCREEN_VEIL, SCREEN_GRADING, SCREEN_BLUR,
+            SCREEN_SHAKE, SCREEN_BLOOM,
             COLOR_SHAPE_3D, TEXTURE_3D, SKYBOX, MULTI_COLORED_LIGHTING_3D, TEXTURE_MULTIPLE_LIGHTS_3D);
 
     // The shaders of the engine, all loaded by its batch

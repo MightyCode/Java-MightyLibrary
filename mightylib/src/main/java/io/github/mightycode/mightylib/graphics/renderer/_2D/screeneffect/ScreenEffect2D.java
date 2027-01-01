@@ -387,8 +387,10 @@ public abstract class ScreenEffect2D {
     }
 
     // One pass, into the target bound: the whole image read from the source (ready() returned true). input: the image
-    // given to the effect, which the route may read besides. sourceScale: the pixels of the source per virtual pixel
-    void draw(int index, FrameBuffer source, int sourceScale, FrameBuffer input, ScreenEffectRoute route) {
+    // given to the effect, which the route may read besides. sourceScale: the pixels of the source per virtual pixel.
+    // glow: what glows, read when something does
+    void draw(int index, FrameBuffer source, int sourceScale, FrameBuffer input, IRenderTextureBindable glow,
+              ScreenEffectRoute route) {
         for (int i = 0; i < parameters.size(); ++i)
             parameters.get(i).send();
         texelSize.set((float) sourceScale / source.getWidth(), (float) sourceScale / source.getHeight());
@@ -399,11 +401,12 @@ public abstract class ScreenEffect2D {
         prepare(index);
         pass.setBlendMode(route.blendMode());
         pass.material().setMainTexture(source);
-        bindImages(source, input, route);
+        bindImages(source, input, glow, route);
         pass.display();
     }
 
-    private void bindImages(FrameBuffer source, FrameBuffer input, ScreenEffectRoute route) {
+    private void bindImages(FrameBuffer source, FrameBuffer input, IRenderTextureBindable glow,
+                            ScreenEffectRoute route) {
         for (int i = 0; i < route.images(); ++i) {
             RoutedImage image = image(route.uniform(i));
             if (image.unit != route.unit(i)) {
@@ -412,7 +415,7 @@ public abstract class ScreenEffect2D {
             }
             ScreenEffectSurface surface = route.image(i);
             // Without a glow this frame, its unit holds the image given: never read (mlHasGlow)
-            IRenderTextureBindable read = route.isGlow(i) && hasGlow() ? list.owner().glow()
+            IRenderTextureBindable read = route.isGlow(i) && hasGlow() ? glow
                     : surface == null ? input : surface.buffer();
             pass.material().setTextureChannel(read, image.unit);
         }

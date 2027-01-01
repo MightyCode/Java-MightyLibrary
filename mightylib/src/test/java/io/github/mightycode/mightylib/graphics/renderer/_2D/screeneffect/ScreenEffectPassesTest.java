@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 import static io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffectPasses.*;
@@ -351,6 +352,102 @@ class ScreenEffectPassesTest {
         }
     }
 
+    // Reads the image given to it in its first three passes, the glow in the second and the fourth
+    private static final class Reader extends ScreenEffect2D {
+        final ScreenEffectSurface a = surface(0.5f);
+        final ScreenEffectSurface b = surface(0.5f);
+        boolean fine;
+
+        Reader(String name) {
+            super(name, "reader");
+        }
+
+        @Override
+        protected boolean readsGlow() {
+            return true;
+        }
+
+        @Override
+        protected int passes() {
+            return 6;
+        }
+
+        @Override
+        protected void route(int pass, ScreenEffectRoute route) {
+            if (pass == 0)
+                route.write(a);
+            else if (pass == 1)
+                route.read(a).addInput("input", 1).addGlow("glow", 2).write(b);
+            else if (pass == 2)
+                route.readInput().addImage("a", 1, a).write(b);
+            else if (pass == 3)
+                route.read(b).addGlow("glow", 1).write(a);
+            else if (pass == 4)
+                route.write(b);
+            else
+                route.readInput().addGlow("glow", 1);
+            if (fine)
+                route.readFine();
+        }
+    }
+
+    // The passes of the plan for which the question is true
+    private static List<Integer> where(ScreenEffectPasses passes, IntPredicate question) {
+        List<Integer> result = new ArrayList<>();
+        for (int i = 0; i < passes.count(); ++i) {
+            if (question.test(i))
+                result.add(i);
+        }
+        return result;
+    }
+
+    @Test
+    void aFineImageIsReducedForThePassesThatWriteAWorkSurface() {
+        ScreenEffectList list = new ScreenEffectList(null);
+        Reader first = new Reader("first");
+        Reader second = new Reader("second");
+        list.add(0, new Probe("before"));
+        list.add(1, first);
+        list.add(2, second);
+        ScreenEffectPasses passes = new ScreenEffectPasses();
+
+        assertEquals(13, passes.build(list, effect -> true, WIDTH, HEIGHT, 3));
+        // Neither the effect that routes nothing, nor the last passes
+        assertEquals(List.of(1, 2, 3, 7, 8, 9), where(passes, passes::readsReducedInput));
+        assertEquals(List.of(2, 4, 8, 10), where(passes, passes::readsReducedGlow));
+        // The image is another one for each effect, the glow the same for the frame
+        assertEquals(List.of(1, 7), where(passes, passes::reducesInput));
+        assertEquals(List.of(2), where(passes, passes::reducesGlow));
+
+        // As asked by the effect
+        first.fine = true;
+        passes.build(list, effect -> true, WIDTH, HEIGHT, 3);
+        assertEquals(List.of(7, 8, 9), where(passes, passes::readsReducedInput));
+        assertEquals(List.of(7), where(passes, passes::reducesInput));
+        assertEquals(List.of(8), where(passes, passes::reducesGlow));
+        first.fine = false;
+        passes.build(list, effect -> true, WIDTH, HEIGHT, 2);
+        assertEquals(List.of(1, 7), where(passes, passes::reducesInput), "nothing kept by the route");
+
+        // One pixel per virtual pixel: nothing to reduce
+        passes.build(list, effect -> true, WIDTH, HEIGHT, 1);
+        assertEquals(List.of(), where(passes, passes::readsReducedInput));
+        assertEquals(List.of(), where(passes, passes::readsReducedGlow));
+        assertEquals(List.of(), where(passes, passes::reducesInput));
+        assertEquals(List.of(), where(passes, passes::reducesGlow));
+    }
+
+    // Asking for the fine image alone changes no route
+    @Test
+    void readingTheFineImageIsNotARoute() {
+        ScreenEffectRoute route = new ScreenEffectRoute();
+        assertSame(route, route.readFine());
+        assertTrue(route.isFine());
+        assertFalse(route.isRouted());
+        route.reset();
+        assertFalse(route.isFine());
+    }
+
     private static void assertRefused(BiConsumer<Integer, ScreenEffectRoute> routing, String what) {
         ScreenEffectList list = new ScreenEffectList(null);
         Free free = new Free(routing);
@@ -447,11 +544,16 @@ class ScreenEffectPassesTest {
         list.add(1, new Routed("glow"));
         ScreenEffectPasses passes = new ScreenEffectPasses();
         Predicate<ScreenEffect2D> ready = effect -> true;
+        int[] reductions = new int[1];
         Allocations.assertNoAllocationPerOperation(count -> {
-            for (int i = 0; i < count; ++i)
-                passes.build(list, ready, WIDTH, HEIGHT, 1);
+            for (int i = 0; i < count; ++i) {
+                passes.build(list, ready, WIDTH, HEIGHT, 1 + i % 2);
+                for (int pass = 0; pass < passes.count(); ++pass)
+                    reductions[0] += passes.reducesInput(pass) || passes.reducesGlow(pass) ? 1 : 0;
+            }
         }, 5000);
         assertEquals(5, passes.count());
+        assertTrue(reductions[0] > 0);
     }
 
     @Test

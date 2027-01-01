@@ -4,15 +4,21 @@ import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer._2D.EFrameBufferFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.internal.ScreenEffectAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.test.Allocations;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
+import io.github.mightycode.mightylib.utils.EngineLog;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Paths;
+import java.util.Map;
 import java.util.Random;
 import java.util.function.Supplier;
 
@@ -24,7 +30,7 @@ import static org.lwjgl.opengl.GL11.*;
  * same chain on the surface of the virtual size. On small surfaces made by the test, filled and read back pixel by pixel
  * (from the bottom left): the CI draws each pixel on the processor.
  */
-@MightySceneTest(config = FineScreenEffectsGLTest.Config.class)
+@MightySceneTest(config = FineScreenEffectsGLTest.Config.class, sources = "src/test/sources/fine-effects")
 class FineScreenEffectsGLTest {
     // In virtual pixels
     private static final int WIDTH = 48, HEIGHT = 32;
@@ -99,8 +105,11 @@ class FineScreenEffectsGLTest {
     // A chain on a surface of the test, of scale pixels per virtual pixel
     static final class Chain implements AutoCloseable {
         final ScreenEffects2D effects;
-        final int scale;
+        // Changed by a test: the same surface, of larger virtual pixels
+        int scale;
         final FrameBuffer surface;
+        // Draws in the surface before the effects, when a test gives it
+        Runnable drawer = () -> {};
         private final SceneRunner runner;
         private final Scene scene;
 
@@ -136,11 +145,46 @@ class FineScreenEffectsGLTest {
                 GLContext.setViewport(0, 0, image.width, image.height, scale);
                 try {
                     ScreenEffectAccess.effects().surfaceStarting(effects);
+                    drawer.run();
                     ScreenEffectAccess.effects().surfaceEnding(effects);
                     assertEquals(scale, GLContext.current().viewportScale(), "given back");
                     return read(image.width, image.height);
                 } finally {
                     surface.unbindFrameBuffer();
+                }
+            }
+        }
+
+        // As in a released game: the checks of the GL errors build their messages
+        void assertNoAllocation() {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                EngineLog log = Views.engine().log();
+                boolean checked = log.isGLErrorCheck();
+                log.setGLErrorCheck(false);
+                surface.bindFrameBuffer();
+                GLContext.setViewport(0, 0, surface.getWidth(), surface.getHeight(), scale);
+                try {
+                    Allocations.assertNoAllocationPerOperation(count -> {
+                        for (int i = 0; i < count; ++i) {
+                            ScreenEffectAccess.effects().surfaceStarting(effects);
+                            ScreenEffectAccess.effects().surfaceEnding(effects);
+                        }
+                    }, 200);
+                } finally {
+                    surface.unbindFrameBuffer();
+                    log.setGLErrorCheck(checked);
+                }
+            }
+        }
+
+        // The content of a work surface
+        Pixels content(ScreenEffectSurface work) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                work.buffer().bindFrameBuffer();
+                try {
+                    return read(work.width(), work.height());
+                } finally {
+                    work.buffer().unbindFrameBuffer();
                 }
             }
         }
@@ -251,5 +295,213 @@ class FineScreenEffectsGLTest {
             }
         }
         runner.toEmptyScene();
+    }
+
+    // ---- Images reduced to virtual pixels ----
+
+    // The image at a quarter of its size, by reads between the pixels as a game writes them
+    static final class QuarterEffect extends ScreenEffect2D {
+        final ScreenEffectSurface quarter = surface(0.25f);
+
+        QuarterEffect() {
+            super("quarter", "kitQuarter");
+        }
+
+        @Override
+        protected int passes() {
+            return 2;
+        }
+
+        @Override
+        protected void route(int pass, ScreenEffectRoute route) {
+            if (pass == 0)
+                route.write(quarter);
+            else
+                route.readInput();
+        }
+
+        @Override
+        protected boolean linear() {
+            return true;
+        }
+    }
+
+    // Writes what its passes read into surfaces of the size of the view: see probeF.glsl
+    static final class ProbeEffect extends ScreenEffect2D {
+        final ScreenEffectSurface source = surface(1f, EFrameBufferFormat.RGBA16F);
+        final ScreenEffectSurface images = surface(1f, EFrameBufferFormat.RGBA16F);
+        final ScreenEffectSurface glow = surface(1f, EFrameBufferFormat.RGBA16F);
+        boolean fine;
+
+        ProbeEffect() {
+            super("probe", "kitProbe");
+        }
+
+        @Override
+        protected boolean readsGlow() {
+            return true;
+        }
+
+        @Override
+        protected int passes() {
+            return 4;
+        }
+
+        @Override
+        protected void route(int pass, ScreenEffectRoute route) {
+            if (pass == 0)
+                route.write(source);
+            else if (pass == 1)
+                route.read(source).addInput("kitGiven", 1).addGlow("kitGlow", 2).write(images);
+            else if (pass == 2)
+                route.read(images).addGlow("kitGlow", 2).write(glow);
+            else
+                route.readInput();
+            if (fine)
+                route.readFine();
+        }
+
+        @Override
+        protected boolean linear() {
+            return true;
+        }
+    }
+
+    private static void assertNumbers(Pixels pixels, float a, float b, float c, float d, String what) {
+        float[] got = new float[4];
+        for (int channel = 0; channel < 4; ++channel)
+            got[channel] = pixels.get(5, 7, channel);
+        assertArrayEquals(new float[]{a, b, c, d}, got, 0.05f, what);
+    }
+
+    @Test
+    void aWorkSurfaceHoldsWhatItHoldsOnTheVirtualSurface(SceneRunner runner) {
+        start(runner);
+        Pixels image = Pixels.noise(WIDTH, HEIGHT);
+        QuarterEffect effect = new QuarterEffect();
+        Pixels expected;
+        try (Chain chain = new Chain(runner, 1, EFrameBufferFormat.SRGB8_ALPHA8, effect)) {
+            chain.draw(image);
+            expected = chain.content(effect.quarter);
+            assertEquals(WIDTH / 4, expected.width);
+            assertEquals(3, chain.effects.lastPasses(), "its passes and the copy back");
+            assertEquals(2, chain.effects.surfaceCount());
+        }
+        for (int scale : SCALES) {
+            try (Chain chain = new Chain(runner, scale, EFrameBufferFormat.SRGB8_ALPHA8, effect)) {
+                Pixels fine = image.enlarged(scale);
+                assertMoved(fine, chain.draw(fine), 0, 0, 0, 0.5f * LEVEL, "the last pass reads the fine image");
+                assertMoved(expected, chain.content(effect.quarter), 0, 0, 0, 1.01f * LEVEL, "scale " + scale);
+                assertEquals(4, chain.effects.lastPasses(), "the reduction too");
+                assertEquals(3, chain.effects.surfaceCount());
+            }
+        }
+        runner.toEmptyScene();
+    }
+
+    private static double sum(Pixels pixels) {
+        double sum = 0;
+        for (int i = 0; i < pixels.rgba.length; i += 4)
+            sum += pixels.rgba[i];
+        return sum;
+    }
+
+    // A square of white pixels of the image on black, from this pixel on
+    private static Pixels square(int scale, int x, int y, int side) {
+        Pixels image = Pixels.black(WIDTH * scale, HEIGHT * scale);
+        for (int i = 0; i < side * side; ++i)
+            image.set(x + i % side, y + i / side, 1f);
+        return image;
+    }
+
+    @Test
+    void aMovingPixelGivesAsMuchLightToAWorkSurface(SceneRunner runner) {
+        start(runner);
+        for (int scale : SCALES) {
+            QuarterEffect effect = new QuarterEffect();
+            try (Chain chain = new Chain(runner, scale, EFrameBufferFormat.RGBA16F, effect)) {
+                // A pixel of the image, then a virtual pixel
+                for (int side : new int[]{1, scale}) {
+                    double expected = (double) side * side / (scale * scale) / 16;
+                    for (int step = 0; step < 4 * scale; ++step) {
+                        chain.draw(square(scale, 20 * scale + step, 12 * scale + step, side));
+                        assertEquals(expected, sum(chain.content(effect.quarter)), expected * 1e-2,
+                                "scale " + scale + ", side " + side + ", step " + step);
+                    }
+                }
+            }
+        }
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void thePassesReadTheReducedImagesUnlessTheyAskForTheFineOnes(SceneRunner runner) {
+        start(runner);
+        int width = runner.scene().context().getWindow().getInfo().getVirtualSizeRef().x;
+        int height = runner.scene().context().getWindow().getInfo().getVirtualSizeRef().y;
+        RectangleRenderer light;
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            light = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+            light.setReferenceCamera(runner.scene().screenCamera2D());
+            light.setColorMode(new Color4f(1f, 1f, 1f, 1f));
+            // Half a virtual pixel more than the left half of the surface
+            light.setSizePix(width * 24.5f / WIDTH, height);
+            light.material().setGlow(2f);
+        }
+        ProbeEffect effect = new ProbeEffect();
+        for (int scale : new int[]{1, 2}) {
+            try (Chain chain = new Chain(runner, scale, EFrameBufferFormat.SRGB8_ALPHA8, effect)) {
+                chain.drawer = light::display;
+                effect.fine = false;
+                chain.draw(Pixels.black(WIDTH * scale, HEIGHT * scale));
+                assertTrue(chain.effects.lastGlow());
+                assertNumbers(chain.content(effect.source), WIDTH, HEIGHT, WIDTH, HEIGHT, "its source");
+                assertNumbers(chain.content(effect.images), WIDTH, HEIGHT, WIDTH, HEIGHT, "the image given and the glow");
+                // Its four passes and the copy back; the image and the glow reduced once each
+                assertEquals(scale == 1 ? 5 : 7, chain.effects.lastPasses());
+                assertEquals(scale == 1 ? 5 : 7, chain.effects.surfaceCount());
+                Pixels glow = chain.content(effect.glow);
+                assertEquals(2f, glow.get(23, 10, 0), 0.01f, "in the light");
+                if (scale == 2)
+                    assertEquals(1f, glow.get(24, 10, 0), 0.01f, "the mean of a virtual pixel half in the light");
+                assertEquals(0f, glow.get(25, 10, 0), 0.01f, "out of the light");
+
+                effect.fine = true;
+                chain.frame(Pixels.black(WIDTH * scale, HEIGHT * scale));
+                assertNumbers(chain.content(effect.source), WIDTH * scale, HEIGHT * scale, WIDTH, HEIGHT,
+                        "its fine source, mlTexelSize a virtual pixel");
+                assertNumbers(chain.content(effect.images), WIDTH * scale, HEIGHT * scale, WIDTH * scale, HEIGHT * scale,
+                        "the fine images");
+                assertEquals(5, chain.effects.lastPasses(), "nothing reduced");
+            }
+        }
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            light.unload();
+        }
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theReducedImagesFollowTheScaleWithoutLeakNorAllocation(SceneRunner runner) {
+        Map<String, Integer> empty = runner.leakSnapshot();
+        start(runner);
+        QuarterEffect effect = new QuarterEffect();
+        try (Chain chain = new Chain(runner, 2, EFrameBufferFormat.SRGB8_ALPHA8, effect)) {
+            Pixels image = Pixels.noise(WIDTH * 2, HEIGHT * 2);
+            Pixels first = chain.draw(image);
+            Pixels quarter = chain.content(effect.quarter);
+            Map<String, Integer> before = runner.leakSnapshot();
+            for (int scale : new int[]{1, 4, 2}) {
+                chain.scale = scale;
+                assertMoved(first, chain.frame(image), 0, 0, 0, 0.5f * LEVEL, "scale " + scale);
+                assertEquals(WIDTH * 2 / scale / 4, effect.quarter.width());
+                assertEquals(scale == 1 ? 3 : 4, chain.effects.lastPasses());
+            }
+            assertMoved(quarter, chain.content(effect.quarter), 0, 0, 0, 0f, "as before");
+            assertEquals(before, runner.leakSnapshot());
+            chain.assertNoAllocation();
+        }
+        runner.toEmptyScene();
+        runner.assertNoLeak(empty);
     }
 }

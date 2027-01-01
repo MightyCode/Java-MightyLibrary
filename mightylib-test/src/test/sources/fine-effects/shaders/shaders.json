@@ -1,0 +1,18 @@
+{
+	"shaders": {
+		"kitQuarter": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"test/quarterF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"kitProbe": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"test/probeF.glsl"
+			],
+			"tags" : ["2D"]
+		}
+	}
+}

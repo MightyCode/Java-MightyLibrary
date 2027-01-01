@@ -5,9 +5,18 @@ import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 
 /*
  * The pixels of the target per virtual pixel as the uniform of a program (ShaderUniforms.PIXEL_SCALE), sent beside the
- * size of the viewport. Nothing allocated while it stays the same.
+ * size of the viewport. Nothing allocated for the usual scales: a pass of an effect that draws into a surface of the
+ * virtual size then into a finer one changes it twice per frame.
  */
 public final class PixelScaleValue {
+    // From 1 on: 16 is a virtual height of 135 in a window of 2160
+    private static final Float[] USUAL = new Float[16];
+
+    static {
+        for (int i = 0; i < USUAL.length; ++i)
+            USUAL[i] = i + 1f;
+    }
+
     private final ShaderValue uniform = new ShaderValue(ShaderUniforms.PIXEL_SCALE, Float.class, 1f);
     private int scale = 1;
 
@@ -21,7 +30,7 @@ public final class PixelScaleValue {
             return;
 
         this.scale = scale;
-        uniform.setObject((float) scale);
+        uniform.setObject(scale >= 1 && scale <= USUAL.length ? USUAL[scale - 1] : Float.valueOf(scale));
     }
 
     public ShaderValue uniform() {

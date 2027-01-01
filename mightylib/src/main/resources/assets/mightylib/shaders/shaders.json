@@ -212,6 +212,13 @@
 			],
 			"tags" : ["2D"]
 		},
+		"screenReduce": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"screeneffect/reduceF.glsl"
+			],
+			"tags" : ["2D"]
+		},
 		"screenInvert": {
 			"files": [
 				"framebuffers/postProcessingV.glsl",
