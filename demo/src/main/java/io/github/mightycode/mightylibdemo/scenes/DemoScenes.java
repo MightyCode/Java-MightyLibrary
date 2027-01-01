@@ -112,6 +112,10 @@ public final class DemoScenes {
                     "A throwing contest from its menu to its result: one to four players in turn, a light or a heavy "
                             + "projectile, a wind drawn for each throw and a ground that goes by. A game is played "
                             + "again in the same winds."),
+            scene(Submarine2D.class, Submarine2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
+                    "A dive of a minute and a half in a view that moves on by itself: open water, a dark cave whose "
+                            + "rock the torpedoes dig, a large enemy. Its player chooses a picture that scrolls by "
+                            + "pixels of the screen."),
             scene(Greenhouse2D.class, Greenhouse2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "A greenhouse played in its menus: six hundred beds that scroll, planted and harvested in time, "
                             + "panels that open while the plants grow, orders to fill before the end of a season, two "
