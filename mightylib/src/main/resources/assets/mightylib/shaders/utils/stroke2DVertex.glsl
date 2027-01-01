@@ -1,6 +1,6 @@
 // Vertex side of the geometric shapes (stroke2DV.glsl, and their batch program stroke2DBatchV.glsl) and of the SVG
-// files (2D/svg/svg2DV.glsl): the vertices of the strokes extruded by the half width (world units or screen pixels)
-// and the fringe of one pixel. Positions in the frame of the shape (world units, origin at its position), divided by
+// files (2D/svg/svg2DV.glsl): the vertices of the strokes extruded by the half width (world units or virtual pixels)
+// and the fringe of one pixel of the target. Positions in the frame of the shape (world units, origin at its position), divided by
 // its size before model.
 #include "utils/shape2DVertex.glsl"
 

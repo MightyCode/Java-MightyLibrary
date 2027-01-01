@@ -92,7 +92,8 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
         EStrokeUnit unit = getStrokeUnit();
         boolean dashed = dashes != null;
         float pixel = StrokeBuild.NeedsPixel(width, alpha, unit, dashed) ? worldPerPixel() : 1f;
-        boolean strokeOutdated = strokeBuild.update(width, alpha, unit, dashed, pixel);
+        boolean strokeOutdated = strokeBuild.update(width, alpha, unit, dashed, pixel,
+                ScreenPixels.PerVirtualPixel());
         if (geometryDirty || strokeOutdated || geometryOutdated()) {
             strokeMesh.clear();
             if (strokeBuild.asFill()) {
@@ -136,7 +137,8 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
         if (!(width > 0f))
             return 0f;
         float miter = join == EStrokeJoin.MITER ? Math.max(1f, miterLimit) : 1f;
-        float world = getStrokeUnit() == EStrokeUnit.VIRTUAL_PIXELS ? width * worldPerPixel() : width;
+        float world = getStrokeUnit() == EStrokeUnit.VIRTUAL_PIXELS
+                ? width * worldPerPixel() * ScreenPixels.PerVirtualPixel() : width;
         return 0.5f * world * miter;
     }
 

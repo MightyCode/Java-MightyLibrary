@@ -117,6 +117,27 @@ class ShapeCullBoundsTest {
         }
     }
 
+    // On a surface of 3 pixels per virtual pixel: the stroke 3 pixels wide per unit, one pixel of anti-aliasing
+    @Test
+    void onAFineSurfaceTheBoxesHoldTheStrokeInVirtualPixels() {
+        ShapeStroke stroke = stroke(4, EStrokeAlignment.OUTER, EStrokeUnit.VIRTUAL_PIXELS);
+        float pixel = 0.5f, outer = 4 * 3 * pixel;
+
+        ViewCullBounds bounds = CullBoundsForTests.scaled(bounds(null, pixel, 0f), 3);
+        assertTrue(ShapeCullBounds.VectorShape(bounds, 50, 20, 0, 0, stroke, true, 0));
+        assertBox(shaderQuad(50, 20, 0, 0, outer + pixel), bounds, "shape");
+
+        bounds = CullBoundsForTests.scaled(bounds(null, pixel, 0f), 3);
+        assertTrue(ShapeCullBounds.Points(bounds, new float[]{0, 0, 30, 12}, 10, stroke, true, 0));
+        float margin = 5 + outer + pixel;
+        assertBox(new float[]{-margin, -margin, 30 + margin, 12 + margin}, bounds, "points");
+
+        bounds = CullBoundsForTests.scaled(bounds(null, pixel, 0f), 3);
+        assertTrue(ShapeCullBounds.Stroke(bounds, new float[]{0, 0, 30, 12}, 1, 0, 1, 1, stroke, true));
+        margin = 0.5f * outer + pixel;
+        assertBox(new float[]{-margin, -margin, 30 + margin, 12 + margin}, bounds, "stroke");
+    }
+
     private static List<Vector2f> points(float... coordinates) {
         List<Vector2f> points = new ArrayList<>();
         for (int i = 0; i < coordinates.length; i += 2)
@@ -143,7 +164,7 @@ class ShapeCullBoundsTest {
         assertTrue(ShapeCullBounds.Stroke(bounds, basesBox, longest[0], longest[1], sizeX, sizeY, stroke,
                 antialiasing), name);
 
-        float halfWidth = 0.5f * stroke.worldWidth(worldPerPixel);
+        float halfWidth = 0.5f * stroke.worldWidth(worldPerPixel, 1);
         float fringe = antialiasing ? worldPerPixel : 0f;
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
         for (int i = 0; i < count; ++i) {

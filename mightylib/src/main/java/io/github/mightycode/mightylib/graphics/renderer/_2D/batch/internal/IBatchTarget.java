@@ -41,4 +41,9 @@ public interface IBatchTarget {
     default int viewportHeight() {
         return 0;
     }
+
+    // Pixels of the viewport of the context per virtual pixel
+    default int viewportScale() {
+        return 1;
+    }
 }

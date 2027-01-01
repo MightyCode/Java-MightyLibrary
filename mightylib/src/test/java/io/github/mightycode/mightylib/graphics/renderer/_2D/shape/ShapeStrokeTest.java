@@ -33,16 +33,16 @@ class ShapeStrokeTest {
 
         // Two world units per pixel (zoomed out)
         stroke.setAlignment(EStrokeAlignment.INNER);
-        assertEquals(2f, stroke.quadMargin(2f, true, 0f), EPSILON);
+        assertEquals(2f, stroke.quadMargin(2f, 1, true, 0f), EPSILON);
         stroke.setAlignment(EStrokeAlignment.CENTERED);
-        assertEquals(7f, stroke.quadMargin(2f, true, 0f), EPSILON);
+        assertEquals(7f, stroke.quadMargin(2f, 1, true, 0f), EPSILON);
         stroke.setAlignment(EStrokeAlignment.OUTER);
-        assertEquals(12f, stroke.quadMargin(2f, true, 0f), EPSILON);
+        assertEquals(12f, stroke.quadMargin(2f, 1, true, 0f), EPSILON);
 
         // Without anti-aliasing, no pixel; the extra margin of the shape is added, a negative one ignored
-        assertEquals(10f, stroke.quadMargin(2f, false, 0f), EPSILON);
-        assertEquals(13f, stroke.quadMargin(2f, false, 3f), EPSILON);
-        assertEquals(10f, stroke.quadMargin(2f, false, -3f), EPSILON);
+        assertEquals(10f, stroke.quadMargin(2f, 1, false, 0f), EPSILON);
+        assertEquals(13f, stroke.quadMargin(2f, 1, false, 3f), EPSILON);
+        assertEquals(10f, stroke.quadMargin(2f, 1, false, -3f), EPSILON);
     }
 
     @Test
@@ -52,12 +52,28 @@ class ShapeStrokeTest {
         stroke.setUnit(EStrokeUnit.VIRTUAL_PIXELS);
 
         // Zoomed in four times: a pixel is a quarter of a world unit
-        assertEquals(0.75f, stroke.worldWidth(0.25f), EPSILON);
-        assertEquals(0.375f, stroke.outerOffset(0.25f), EPSILON);
-        assertEquals(0.625f, stroke.quadMargin(0.25f, true, 0f), EPSILON);
+        assertEquals(0.75f, stroke.worldWidth(0.25f, 1), EPSILON);
+        assertEquals(0.375f, stroke.outerOffset(0.25f, 1), EPSILON);
+        assertEquals(0.625f, stroke.quadMargin(0.25f, 1, true, 0f), EPSILON);
 
         stroke.setUnit(EStrokeUnit.WORLD);
-        assertEquals(3f, stroke.worldWidth(0.25f), EPSILON);
+        assertEquals(3f, stroke.worldWidth(0.25f, 1), EPSILON);
+    }
+
+    // On a surface of 3 pixels per virtual pixel (a pixel 3 times smaller in the world): the same width, the
+    // anti-aliasing one pixel of the surface
+    @Test
+    void onAFineSurfaceTheWidthStaysAndTheAntialiasingIsFiner() {
+        ShapeStroke stroke = new ShapeStroke();
+        stroke.setWidth(3f);
+        stroke.setUnit(EStrokeUnit.VIRTUAL_PIXELS);
+        assertEquals(stroke.worldWidth(0.75f, 1), stroke.worldWidth(0.25f, 3), EPSILON);
+        assertEquals(stroke.outerOffset(0.75f, 1), stroke.outerOffset(0.25f, 3), EPSILON);
+        assertEquals(1.125f + 0.25f, stroke.quadMargin(0.25f, 3, true, 0f), EPSILON);
+
+        stroke.setUnit(EStrokeUnit.WORLD);
+        assertEquals(3f, stroke.worldWidth(0.25f, 3), EPSILON);
+        assertEquals(1.5f + 0.25f, stroke.quadMargin(0.25f, 3, true, 0f), EPSILON);
     }
 
     @Test
@@ -65,7 +81,7 @@ class ShapeStrokeTest {
         ShapeStroke stroke = new ShapeStroke();
         stroke.setWidth(-4f);
         assertEquals(0f, stroke.width());
-        assertEquals(1f, stroke.quadMargin(1f, true, 0f), EPSILON);
+        assertEquals(1f, stroke.quadMargin(1f, 1, true, 0f), EPSILON);
 
         assertThrows(IllegalArgumentException.class, () -> stroke.setColor(null));
         assertThrows(IllegalArgumentException.class, () -> stroke.setAlignment(null));

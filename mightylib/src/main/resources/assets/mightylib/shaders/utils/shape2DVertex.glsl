@@ -9,6 +9,8 @@
 uniform mat4 projection;
 uniform mat4 view;
 uniform vec2 mlViewportSize;
+// Pixels of the target per virtual pixel (0 when nothing sends it: 1)
+uniform float mlPixelScale;
 
 // The values of one shape: uniforms of shape2DV.glsl, or globals that a batch program fills from the attributes of
 // each instance before calling shapeVertex (SHAPE_BATCH, 2D/shape/shape2DInstancedV.glsl)
@@ -40,7 +42,7 @@ uniform int strokeColor;
 uniform float strokeWidth;
 // Part of the stroke outside the edge: 0 inner, 0.5 centered, 1 outer
 uniform float strokeAlignment;
-// 0: strokeWidth in world units, 1: in pixels of the screen
+// 0: strokeWidth in world units, 1: in virtual pixels
 uniform float strokeUnit;
 uniform float antialiasing;
 // Extra margin of the quad (world units), for a shape that goes beyond its rectangle
@@ -86,9 +88,9 @@ float shapeWorldPerPixel(mat4 worldToClip) {
     return inversesqrt(max(smallest, 1e-12));
 }
 
-// Stroke width in world units
+// Stroke width in world units (worldPerPixel: a pixel of the target, a virtual pixel being mlPixelScale of them)
 float shapeStrokeWidth(float worldPerPixel) {
-    return strokeWidth * (strokeUnit > 0.5 ? worldPerPixel : 1.0);
+    return strokeWidth * (strokeUnit > 0.5 ? worldPerPixel * max(mlPixelScale, 1.0) : 1.0);
 }
 
 // Margin of the quad around the rectangle of the shape: outer part of the stroke, one pixel, extra margin

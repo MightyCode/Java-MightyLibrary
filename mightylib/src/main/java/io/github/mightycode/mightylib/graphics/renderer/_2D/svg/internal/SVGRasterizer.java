@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
+import io.github.mightycode.mightylib.graphics.renderer.internal.PixelScaleValue;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
 import io.github.mightycode.mightylib.graphics.shader.ShaderData;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
@@ -98,6 +99,8 @@ final class SVGRasterizer {
     private final ShaderValue modelValue = new ShaderValue(ShaderUniforms.MODEL, Matrix4f.class, identity);
     private final ShaderValue viewportValue = new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class,
             viewportSize);
+    // The program is the one of the renderers: sent at each image, whatever they sent last
+    private final PixelScaleValue pixelScale = new PixelScaleValue();
     private final ShaderValue linearValue = new ShaderValue(ShaderUniforms.LINEAR_COLORS, Integer.class, 0);
     private final ShaderValue tintValue = new ShaderValue(ShaderUniforms.TINT, Integer.class, -1);
     // None: the program keeps the flash of the last sprite drawn
@@ -230,6 +233,7 @@ final class SVGRasterizer {
         send(svgShader, projectionValue);
         send(svgShader, viewValue);
         send(svgShader, viewportValue);
+        send(svgShader, pixelScale.uniform());
         linearValue.setObject(linear ? 1 : 0);
         send(svgShader, linearValue);
         SVGGradientTable gradientTable = SVGGradientTable.of(glResources);

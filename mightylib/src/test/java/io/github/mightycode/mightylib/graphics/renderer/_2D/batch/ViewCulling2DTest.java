@@ -66,6 +66,7 @@ class ViewCulling2DTest {
     private final BatchStateTable table = new BatchStateTable();
     private int viewportWidth = 800;
     private int viewportHeight = 600;
+    private int viewportScale = 1;
     private boolean viewCulling = true;
     private final ViewCullTools tools = new ViewCullTools();
 
@@ -96,6 +97,11 @@ class ViewCulling2DTest {
         @Override
         public int viewportHeight() {
             return viewportHeight;
+        }
+
+        @Override
+        public int viewportScale() {
+            return viewportScale;
         }
     };
 
@@ -356,6 +362,12 @@ class ViewCulling2DTest {
         viewportWidth = 1600;
         viewportHeight = 1200;
         assertEquals(0.5f, batch.cullBounds(state(), null, getClass()).worldPerPixel(), 1e-5f);
+        assertEquals(1, batch.cullBounds(state(), null, getClass()).pixelsPerVirtualPixel());
+        batch.endView();
+        // Read with the size of the viewport, when the batch starts
+        viewportScale = 2;
+        assertEquals(2, batch.cullBounds(state(), null, getClass()).pixelsPerVirtualPixel());
+        assertEquals(1, batch.cullBounds(state(), null, getClass()).clear(null, getClass()).pixelsPerVirtualPixel());
         batch.endView();
 
         camera(30, -40, 4, 0.7f);
