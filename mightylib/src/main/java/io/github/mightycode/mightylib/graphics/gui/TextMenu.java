@@ -41,7 +41,7 @@ public final class TextMenu {
     // The buttons of the entries, in the same order
     private final GUIGroup group;
     private final List<TextMenuEntry> entries = new ArrayList<>();
-    private InputAction left = MenuActions.LEFT, right = MenuActions.RIGHT;
+    private InputAction leftAction = MenuActions.LEFT, rightAction = MenuActions.RIGHT;
 
     // The style by default, unloaded by the menu; null once another one is given
     private ButtonStyle ownStyle;
@@ -64,8 +64,8 @@ public final class TextMenu {
     public TextMenu(WindowContext context, Camera2D camera) {
         this.context = Objects.requireNonNull(context, "context");
         this.camera = Objects.requireNonNull(camera, "camera");
-        group = new GUIGroup(context).setupActions(MenuActions.UP, MenuActions.DOWN, left, right, MenuActions.VALIDATE,
-                null, null, null);
+        group = new GUIGroup(context).setupActions(MenuActions.UP, MenuActions.DOWN, leftAction, rightAction,
+                MenuActions.VALIDATE, null, null, null);
         setSideKeyRepeat(SIDE_DELAY, SIDE_INTERVAL);
         ownStyle = ButtonStyle.textOnly().setTextDecoration(EGUIState.HOVERED, "> ", " <");
         style = ownStyle;
@@ -136,7 +136,7 @@ public final class TextMenu {
      * are given to setSideActions, the clicks to setClickActions.
      */
     public TextMenu setupActions(InputAction up, InputAction down, InputAction... validate) {
-        group.setupActions(up, down, left, right, null, null, null, null);
+        group.setupActions(up, down, leftAction, rightAction, null, null, null, null);
         group.setValidateActions(validate);
         return this;
     }
@@ -146,8 +146,8 @@ public final class TextMenu {
      * held, they repeat (setSideKeyRepeat); null for none.
      */
     public TextMenu setSideActions(InputAction left, InputAction right) {
-        this.left = left;
-        this.right = right;
+        leftAction = left;
+        rightAction = right;
         group.setSideActions(left, right);
         return this;
     }
