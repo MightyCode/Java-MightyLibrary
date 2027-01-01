@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibdemo.scenes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BloomEffect2D;
 import io.github.mightycode.mightylib.main.ESurfaceResolution;
 import io.github.mightycode.mightylib.main.WindowInfo;
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
 import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
 import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.registry.Identifier;
@@ -16,6 +17,7 @@ import io.github.mightycode.mightylibdemo.scenes.submarine.SubmarineLevel;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -172,6 +174,38 @@ class SubmarineAcceptanceGLTest {
         }
     }
 
+    private static boolean isSame(CapturedImage image, CapturedImage other) {
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                if (image.rgb(x, y) != other.rgb(x, y))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    // Two images without them would be the same too: each one changes what is compared above
+    @Test
+    void theLightTheHolesAndTheBloomAreSeen(SceneRunner runner) {
+        start(runner, 2);
+        scene.field().show(EnumSet.complementOf(EnumSet.of(ESubmarineElement.HELP)));
+        place(96, true);
+        bloom(true);
+        CapturedImage whole = capture(ESurfaceResolution.VIRTUAL);
+
+        bloom(false);
+        CapturedImage noBloom = capture(ESurfaceResolution.VIRTUAL);
+        assertFalse(isSame(whole, noBloom), "bloom");
+        runner.engine().run(() -> {
+            CutoutSet2D zones = scene.level().rock().zones();
+            zones.remove(zones.zones().get(0));
+        });
+        CapturedImage noHole = capture(ESurfaceResolution.VIRTUAL);
+        assertFalse(isSame(noBloom, noHole), "hole");
+        scene.lighting2D().setEnabled(false);
+        assertFalse(isSame(noHole, capture(ESurfaceResolution.VIRTUAL)), "light");
+    }
+
     // ---- Moving ----
 
     /** Where the element is, in units, for the state drawn by this frame. */
@@ -220,8 +254,10 @@ class SubmarineAcceptanceGLTest {
             float wantedX = (now.x - start.x) * SubmarineLevel.PPU * factor;
             float wantedY = (now.y - start.y) * SubmarineLevel.PPU * factor;
             int foundX = 0, foundY = 0, found = 0;
-            for (int y = (int) Math.ceil(wantedY - 1.001f); y <= wantedY + 1.001f; ++y) {
-                for (int x = (int) Math.ceil(wantedX - 1.001f); x <= wantedX + 1.001f; ++x) {
+            // What does not move stays on its pixel
+            float reachX = wantedX == 0 ? 0 : 1.001f, reachY = wantedY == 0 ? 0 : 1.001f;
+            for (int y = (int) Math.ceil(wantedY - reachY); y <= wantedY + reachY; ++y) {
+                for (int x = (int) Math.ceil(wantedX - reachX); x <= wantedX + reachX; ++x) {
                     if (isMoved(first, image, x, y, width)) {
                         foundX = x;
                         foundY = y;
