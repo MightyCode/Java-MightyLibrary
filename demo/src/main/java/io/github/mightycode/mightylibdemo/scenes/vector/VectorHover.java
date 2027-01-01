@@ -86,7 +86,7 @@ public final class VectorHover {
         background.setColorMode(new Color4f(0.22f, 0.24f, 0.32f, 0.92f));
         background.setStrokeColor(new Color4f(1f, 1f, 1f, 0.5f));
         background.setStrokeWidth(1f);
-        background.setStrokeUnit(EStrokeUnit.SCREEN_PIXELS);
+        background.setStrokeUnit(EStrokeUnit.VIRTUAL_PIXELS);
         return background;
     }
 

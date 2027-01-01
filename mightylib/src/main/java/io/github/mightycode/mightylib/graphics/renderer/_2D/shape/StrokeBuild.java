@@ -7,9 +7,9 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.Strok
  * What the geometry of a geometric shape depends on through its stroke, without GL. Opaque (alpha 1), the stroke is
  * extruded by the vertex shader: its width and the zoom cost no new geometry. Semi-transparent, it is turned into a
  * fill (StrokeOutline), covered once where it overlaps itself: the geometry then depends on its half width in the
- * units of the shape less half a pixel (StrokeOutline.DrawnHalfWidth: the size of a pixel itself in screen pixels,
+ * units of the shape less half a pixel (StrokeOutline.DrawnHalfWidth: the size of a pixel itself in virtual pixels,
  * the one of its level of detail in world units, so that a zoom builds it again only across a power of 2). Dashes in
- * screen pixels depend on the size of a pixel either way. update gives the values of the next build and whether the
+ * virtual pixels depend on the size of a pixel either way. update gives the values of the next build and whether the
  * last one is outdated by them.
  */
 final class StrokeBuild {
@@ -27,7 +27,7 @@ final class StrokeBuild {
 
     // True when update needs the size of a pixel (worldPerPixel) for these values
     static boolean NeedsPixel(float width, float alpha, EStrokeUnit unit, boolean dashed) {
-        return width > 0f && (alpha < 1f || (dashed && unit == EStrokeUnit.SCREEN_PIXELS));
+        return width > 0f && (alpha < 1f || (dashed && unit == EStrokeUnit.VIRTUAL_PIXELS));
     }
 
     /*
@@ -37,7 +37,7 @@ final class StrokeBuild {
     boolean update(float width, float alpha, EStrokeUnit unit, boolean dashed, float worldPerPixel) {
         withStroke = width > 0f;
         asFill = withStroke && alpha < 1f;
-        boolean inPixels = unit == EStrokeUnit.SCREEN_PIXELS;
+        boolean inPixels = unit == EStrokeUnit.VIRTUAL_PIXELS;
         float unitScale = inPixels ? worldPerPixel : 1f;
         dashScale = withStroke && dashed ? unitScale : 1f;
         if (asFill) {

@@ -54,7 +54,7 @@ final class ShapeStroke {
 
     // The width in world units, worldPerPixel being the size of a pixel in the world
     float worldWidth(float worldPerPixel) {
-        return unit == EStrokeUnit.SCREEN_PIXELS ? width * worldPerPixel : width;
+        return unit == EStrokeUnit.VIRTUAL_PIXELS ? width * worldPerPixel : width;
     }
 
     // Distance in world units from the edge of the shape to the outer side of the stroke

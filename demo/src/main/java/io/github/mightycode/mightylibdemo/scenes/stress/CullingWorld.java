@@ -87,7 +87,7 @@ public final class CullingWorld {
                 points.add(new Vector2f(p * 35, (p % 2) * (20 + random.nextInt(30))));
             PolylineRenderer line = new PolylineRenderer().setPoints(points);
             line.setStrokeWidth(3 + random.nextInt(6));
-            line.setStrokeUnit(i % 2 == 0 ? EStrokeUnit.WORLD : EStrokeUnit.SCREEN_PIXELS);
+            line.setStrokeUnit(i % 2 == 0 ? EStrokeUnit.WORLD : EStrokeUnit.VIRTUAL_PIXELS);
             line.setStrokeColor(randomColor(random));
             place(line, random);
         }
@@ -160,7 +160,7 @@ public final class CullingWorld {
     // Half of the strokes in world units, half in pixels, each alignment
     private static void stroke(VectorShape2DRenderer shape, Random random, int i) {
         shape.setStrokeWidth(2 + random.nextInt(8));
-        shape.setStrokeUnit(i % 2 == 0 ? EStrokeUnit.WORLD : EStrokeUnit.SCREEN_PIXELS);
+        shape.setStrokeUnit(i % 2 == 0 ? EStrokeUnit.WORLD : EStrokeUnit.VIRTUAL_PIXELS);
         shape.setStrokeAlignment(EStrokeAlignment.values()[i % EStrokeAlignment.values().length]);
         shape.setStrokeColor(new Color4f(1f, 1f, 1f, 1f));
     }

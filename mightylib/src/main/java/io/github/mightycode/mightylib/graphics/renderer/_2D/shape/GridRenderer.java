@@ -9,7 +9,7 @@ import org.joml.Vector4f;
 
 /**
  * Lines at a regular spacing over the rectangle of the shape, in a single quad: a background grid, a graph paper.
- * The lines are drawn with the stroke (width, unit, color; one gray pixel of the screen by default; the alignment
+ * The lines are drawn with the stroke (width, unit, color; one gray virtual pixel by default; the alignment
  * doesn't apply) over the fill (transparent by default). A line goes through the origin of the grid, given relative
  * to the center of the shape: with the reference point at the center (the default) and the origin 0, the lines are
  * at the multiples of the spacing around the position.
@@ -28,7 +28,7 @@ public final class GridRenderer extends VectorShape2DRenderer {
 
         setColorMode(new Color4f(0f, 0f, 0f, 0f));
         setStrokeColor(new Color4f(0.5f, 0.5f, 0.5f, 1f));
-        setStrokeUnit(EStrokeUnit.SCREEN_PIXELS);
+        setStrokeUnit(EStrokeUnit.VIRTUAL_PIXELS);
         setStrokeWidth(1f);
         setReferenceDirection(EDirection.None);
     }

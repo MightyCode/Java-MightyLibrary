@@ -18,7 +18,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_X;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_Z;
 
 /**
- * The two switches of the whole scene Vector2D: the unit of the strokes (world units or pixels of the screen) of the
+ * The two switches of the whole scene Vector2D: the unit of the strokes (world units or virtual pixels) of the
  * shapes the zones register with their two widths, and the anti-aliasing of every registered shape and SVG file. Its
  * state is a fixed line at the top left of the screen. It only holds the renderers: their zones unload them.
  */
@@ -33,7 +33,7 @@ public final class VectorStyle {
     public static final Color4f HALF_STROKE = new Color4f(0.95f, 0.3f, 0.3f, 0.6f);
     public static final Color4f NONE = new Color4f(0f, 0f, 0f, 0f);
 
-    // A shape and the width of its stroke in world units and in pixels of the screen (null: its stroke is its own);
+    // A shape and the width of its stroke in world units and in virtual pixels (null: its stroke is its own);
     // the anti-aliasing it was given, back when the switch is on again
     private static final class Entry {
         private final VectorShape2DRenderer shape;
@@ -49,7 +49,7 @@ public final class VectorStyle {
 
     private final List<Entry> shapes = new ArrayList<>();
     private final List<SVGRenderer> files = new ArrayList<>();
-    private boolean screenUnits;
+    private boolean virtualPixels;
     private boolean antialiasing = true;
     private Text status;
     private RoundedRectangleRenderer statusBackground;
@@ -74,7 +74,7 @@ public final class VectorStyle {
         return shape;
     }
 
-    /** Registers a shape with the width of its stroke in world units and in pixels of the screen, and its color. */
+    /** Registers a shape with the width of its stroke in world units and in virtual pixels, and its color. */
     public <T extends VectorShape2DRenderer> T stroke(T shape, float worldWidth, float pixelWidth, Color4f color) {
         Entry entry = new Entry(shape, new float[]{worldWidth, pixelWidth});
         shapes.add(entry);
@@ -92,13 +92,13 @@ public final class VectorStyle {
     }
 
     private void applyStroke(Entry entry) {
-        entry.shape.setStrokeUnit(screenUnits ? EStrokeUnit.SCREEN_PIXELS : EStrokeUnit.WORLD);
-        entry.shape.setStrokeWidth(screenUnits ? entry.widths[1] : entry.widths[0]);
+        entry.shape.setStrokeUnit(virtualPixels ? EStrokeUnit.VIRTUAL_PIXELS : EStrokeUnit.WORLD);
+        entry.shape.setStrokeWidth(virtualPixels ? entry.widths[1] : entry.widths[0]);
     }
 
     public void update(KeyboardManager keyboard) {
         if (keyboard.keyPressed(STROKE_UNIT_KEY)) {
-            screenUnits = !screenUnits;
+            virtualPixels = !virtualPixels;
             for (Entry entry : shapes) {
                 if (entry.widths != null)
                     applyStroke(entry);
@@ -118,7 +118,7 @@ public final class VectorStyle {
     }
 
     private void showStatus() {
-        status.setText("Strokes: " + (screenUnits ? "screen pixels" : "world units") + ", anti-aliasing: "
+        status.setText("Strokes: " + (virtualPixels ? "virtual pixels" : "world units") + ", anti-aliasing: "
                 + (antialiasing ? "on" : "off"));
         VectorHover.Around(statusBackground, status);
     }
@@ -141,8 +141,8 @@ public final class VectorStyle {
     }
 
     // For the tests: the state of the two switches
-    public boolean screenUnits() {
-        return screenUnits;
+    public boolean virtualPixels() {
+        return virtualPixels;
     }
 
     public boolean antialiasing() {

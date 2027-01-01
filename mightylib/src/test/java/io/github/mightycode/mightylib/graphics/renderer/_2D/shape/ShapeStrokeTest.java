@@ -46,10 +46,10 @@ class ShapeStrokeTest {
     }
 
     @Test
-    void aWidthInScreenPixelsFollowsTheSizeOfAPixel() {
+    void aWidthInVirtualPixelsFollowsTheSizeOfAPixel() {
         ShapeStroke stroke = new ShapeStroke();
         stroke.setWidth(3f);
-        stroke.setUnit(EStrokeUnit.SCREEN_PIXELS);
+        stroke.setUnit(EStrokeUnit.VIRTUAL_PIXELS);
 
         // Zoomed in four times: a pixel is a quarter of a world unit
         assertEquals(0.75f, stroke.worldWidth(0.25f), EPSILON);

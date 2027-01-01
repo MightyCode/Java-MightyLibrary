@@ -32,7 +32,7 @@ import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
  * trim, a dash offset, a clip path that moves or stays), files that animate themselves (SMIL: P pauses them, V changes
  * their speed, B rings the alarm), real exports of Inkscape and Figma in both modes (H shows or hides a layer). X
  * switches the unit
- * of the strokes of the shapes of the whole scene (world units or screen pixels), W the anti-aliasing of the shapes
+ * of the strokes of the shapes of the whole scene (world units or virtual pixels), W the anti-aliasing of the shapes
  * and the files (VectorStyle); the mouse over a drawing names its renderer (VectorHover). The camera is the free camera of the demo, turned by the command
  * camera main2D rotation. ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Vector2D" wait-loaded "zone svg" "camera main2D zoom 3" "input key Z"
@@ -89,7 +89,7 @@ public class Vector2D extends Scene {
         demoHelp = DemoHelp.of(this);
         demoHelp.keys("ESCAPE goes back to the menu",
                         demoHelp.key(VectorStyle.STROKE_UNIT_KEY)
-                                + " switches the unit of the strokes (world units or screen pixels)",
+                                + " switches the unit of the strokes (world units or virtual pixels)",
                         demoHelp.key(VectorStyle.ANTIALIASING_KEY) + " switches the anti-aliasing",
                         demoHelp.key(ElementsZone.ALERT_KEY) + " shows or hides the alert of the robots",
                         demoHelp.key(TextureZone.MODE_KEY) + " draws the right column of svg-texture in texture or in"
