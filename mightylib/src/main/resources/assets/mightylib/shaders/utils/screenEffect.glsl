@@ -8,7 +8,9 @@ uniform sampler2D mlScreen;
 uniform bool mlScreenEncoded;
 // Intensity of the effect, from 0 (never drawn) to 1: mixes the image read with the result
 uniform float mlIntensity;
-// Size of a texel of the image read, in texture coordinates
+// Size of a virtual pixel in the image read, in texture coordinates: what an effect counts in pixels is a multiple of
+// it. A pixel of that image, but for the image of a view whose surface is as fine as its window
+// (ESurfaceResolution.WINDOW), whose virtual pixels hold several: screenPixel() is one of them
 uniform vec2 mlTexelSize;
 // Index of the pass in its effect, from 0
 uniform int mlPass;
@@ -20,10 +22,16 @@ uniform bool mlHasGlow;
 
 #include "utils/colorSpace.glsl"
 
+// Size of a pixel of the image read, in texture coordinates, whatever its virtual pixels hold
+vec2 screenPixel() {
+    return 1.0 / vec2(textureSize(mlScreen, 0));
+}
+
 // The image at these coordinates, in the color space of the effect; out of the image, the pixel of its nearest edge
 // (whatever the wrapping of the surface of the view)
 vec4 screenIn(vec2 coords) {
-    vec4 texel = texture(mlScreen, clamp(coords, 0.5 * mlTexelSize, 1.0 - 0.5 * mlTexelSize));
+    vec2 halfPixel = 0.5 * screenPixel();
+    vec4 texel = texture(mlScreen, clamp(coords, halfPixel, 1.0 - halfPixel));
     return mlScreenEncoded ? vec4(toSRGB(texel.rgb), texel.a) : texel;
 }
 

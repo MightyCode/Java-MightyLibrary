@@ -27,10 +27,11 @@ import java.util.function.Predicate;
 
 /**
  * The chain of full screen effects of a view (Scene.enableScreenEffects2D): its effects are applied to the image of
- * the surface of the view, one after the other in the order of the list, at the size of that surface. Applied when
- * the view ends drawing its surface, over everything; a view that calls {@link #apply} earlier in its frame (after
- * its world, before its interface) keeps what it draws afterwards out of the effects. An empty chain, or one whose
- * effects are all skipped, costs nothing: no surface, no pass. Main thread.
+ * the surface of the view, one after the other in the order of the list, at the size of that surface; what they count
+ * in pixels is in virtual pixels, as fine as the surface is (ESurfaceResolution.WINDOW). Applied when the view ends
+ * drawing its surface, over everything; a view that calls {@link #apply} earlier in its frame (after its world, before
+ * its interface) keeps what it draws afterwards out of the effects. An empty chain, or one whose effects are all
+ * skipped, costs nothing: no surface, no pass. Main thread.
  */
 public final class ScreenEffects2D {
     static {
@@ -291,7 +292,9 @@ public final class ScreenEffects2D {
         long start = System.nanoTime();
         applying = true;
         try {
-            int count = passes.build(effects, ready, surface.getWidth(), surface.getHeight());
+            // The surface of the view is bound: its viewport says how many of its pixels a virtual pixel holds
+            int scale = GLContext.current().viewportScale();
+            int count = passes.build(effects, ready, surface.getWidth() / scale, surface.getHeight() / scale, scale);
             if (count == 0)
                 return;
 
@@ -328,16 +331,17 @@ public final class ScreenEffects2D {
                         target.bindFrameBuffer();
                         bound = target;
                     }
-                    GLContext.setViewport(0, 0, target.getWidth(), target.getHeight());
+                    GLContext.setViewport(0, 0, target.getWidth(), target.getHeight(),
+                            route.target() == null ? scale : 1);
                     passes.effect(i).draw(passes.index(i), route.source() == null ? input : route.source().buffer(),
-                            input, route);
+                            route.source() == null ? scale : 1, input, route);
                     if (bound != null) {
                         bound.unbindFrameBuffer();
                         bound = null;
                     }
                 }
                 if (passes.copies() > 0) {
-                    GLContext.setViewport(0, 0, surface.getWidth(), surface.getHeight());
+                    GLContext.setViewport(0, 0, surface.getWidth(), surface.getHeight(), scale);
                     copy.material().setMainTexture(first);
                     copy.display();
                 }

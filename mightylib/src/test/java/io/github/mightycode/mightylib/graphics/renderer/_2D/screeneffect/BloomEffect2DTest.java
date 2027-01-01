@@ -17,7 +17,7 @@ class BloomEffect2DTest {
     }
 
     private int built(int width, int height) {
-        return passes.build(list, effect -> true, width, height);
+        return passes.build(list, effect -> true, width, height, 1);
     }
 
     @Test

@@ -26,15 +26,16 @@ final class ScreenEffectPasses {
     // How many times the image of the chain is written
     private int writes;
 
-    // The passes of the effects of the list that want to be drawn and are ready, for a view of this size: their count
-    int build(ScreenEffectList list, Predicate<ScreenEffect2D> ready, int width, int height) {
+    // The passes of the effects of the list that want to be drawn and are ready, for a view of this size in virtual
+    // pixels, whose image has pixelScale pixels per virtual pixel: their count
+    int build(ScreenEffectList list, Predicate<ScreenEffect2D> ready, int width, int height, int pixelScale) {
         clear();
         for (int i = 0; i < list.size(); ++i) {
             ScreenEffect2D effect = list.get(i);
             if (!effect.wanted() || !ready.test(effect))
                 continue;
 
-            effect.sizeSurfaces(width, height);
+            effect.follow(width, height, pixelScale);
             int first = count;
             int passes = effect.wantedPasses();
             for (int pass = 0; pass < passes; ++pass)

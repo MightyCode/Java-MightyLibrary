@@ -294,7 +294,8 @@ class FineSurfaceGLTest {
         assertEquals(BACKGROUND, rgb(image, left + size, top + size - 1));
     }
 
-    // The factor goes with the viewport: an image of the virtual size and the window have 1, the surface has its own back
+    // The factor goes with the viewport: an image of the virtual size and the window have 1, the surface has its own back,
+    // the images of the effects have that of the surface
     @Test
     void theScaleOfTheSurfaceGoesWithItsViewport(SceneRunner runner) {
         runner.start(TargetsScene::new).untilLoaded();
@@ -307,7 +308,7 @@ class FineSurfaceGLTest {
             int factor = resolution == ESurfaceResolution.WINDOW ? FACTOR : 1;
             assertEquals(Map.of("surface", factor, "surface after the cutout", factor, "surface after the light", factor,
                     "surface after the effects", factor, "light image", 1, "occlusion image", 1,
-                    "pass of an effect", 1, "window", 1), scene.scales, resolution.toString());
+                    "pass of an effect", factor, "window", 1), scene.scales, resolution.toString());
         }
     }
 
