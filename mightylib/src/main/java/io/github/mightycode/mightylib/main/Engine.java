@@ -1414,6 +1414,15 @@ public final class Engine implements IView {
             Batches2D.of(this).frameStarted();
         for (Context context : contexts.getContexts())
             context.displayWindows();
+
+        long gpuNanos = -1;
+        for (Context context : contexts.getContexts()) {
+            long last = context.lastGpuNanos();
+            if (last >= 0)
+                gpuNanos = Math.max(0, gpuNanos) + last;
+        }
+        if (gpuNanos >= 0)
+            MainUtilsAccess.stats().countFrameGpuNanos(stats, gpuNanos);
     }
 
     // What runs, on the first line of the log: the one asked first in a report of a bug

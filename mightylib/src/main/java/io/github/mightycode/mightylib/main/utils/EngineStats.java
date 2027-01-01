@@ -47,6 +47,11 @@ public final class EngineStats {
         }
 
         @Override
+        public void countFrameGpuNanos(EngineStats stats, long nanos) {
+            stats.countFrameGpuNanos(nanos);
+        }
+
+        @Override
         public void countSVGGeometries(EngineStats stats, int builds, int nearestDraws, long cacheBytes) {
             stats.countSVGGeometries(builds, nearestDraws, cacheBytes);
         }
@@ -101,6 +106,9 @@ public final class EngineStats {
     private long bufferUploadBytes;
     // CPU time of the windows display (Engine.displayWindows), without the buffer swap
     private long renderNanos;
+    // GPU time of the windows display: the frames whose time was known, their sum
+    private long framesGpu;
+    private long frameGpuNanos;
     // 2D batches: draw calls they sent, draws they gathered, barriers that cut them
     private long batchFlushes;
     private long batchedDraws;
@@ -182,6 +190,7 @@ public final class EngineStats {
     private double glStateChangesSkippedPerFrame;
     private double bufferUploadBytesPerSecond;
     private double renderCpuMs;
+    private double frameGpuMs = -1;
     private double batchFlushesPerFrame;
     private double batchedDrawsPerFrame;
     private double batchBarriersPerFrame;
@@ -286,6 +295,12 @@ public final class EngineStats {
 
     // Called by the main loop around Engine.displayWindows
     void countRenderNanos(long nanos) { renderNanos += nanos; }
+
+    // Called by Engine.displayWindows, once a GPU time is known
+    void countFrameGpuNanos(long nanos) {
+        ++framesGpu;
+        frameGpuNanos += nanos;
+    }
 
     /** A flush of a 2D batch: the draw calls it sent. */
     public void countBatchFlushes(int drawCalls) { batchFlushes += drawCalls; }
@@ -450,6 +465,8 @@ public final class EngineStats {
         bufferUploadBytesPerSecond = bufferUploadBytes;
         renderCpuMs = renderNanos / 1e6 / frameCount;
         renderNanos = 0;
+        frameGpuMs = framesGpu == 0 ? -1 : frameGpuNanos / 1e6 / framesGpu;
+        framesGpu = frameGpuNanos = 0;
         batchFlushesPerFrame = batchFlushes / frameCount;
         batchedDrawsPerFrame = batchedDraws / frameCount;
         batchBarriersPerFrame = batchBarriers / frameCount;
@@ -521,6 +538,13 @@ public final class EngineStats {
     /** Mean CPU time of a tick of the last full second, in milliseconds. */
     public double getTickMs() { return tickMs; }
 
+    /**
+     * Mean GPU time of a frame of the last full second, in milliseconds: the drawing of all the windows, as the GPU
+     * measured it a few frames before; -1 without a result. The SVG files drawn into images before the views and the
+     * buffer swap are not in it. A GPU with little to do lowers its clock: its milliseconds grow.
+     */
+    public double getFrameGpuMs() { return frameGpuMs; }
+
     /** Mean calls of a script by Java per tick of the last full second. */
     public double getScriptCallsPerTick() { return scriptCallsPerTick; }
 
@@ -553,6 +577,7 @@ public final class EngineStats {
         json.put("maxTickMsSinceReset", round(maxTickMs));
         json.put("maxSwapMsSinceReset", round(maxSwapMs));
         json.put("renderCpuMs", round(renderCpuMs));
+        json.put("frameGpuMs", round(frameGpuMs));
         json.put("drawCallsPerFrame", round(drawCallsPerFrame));
         json.put("batchFlushesPerFrame", round(batchFlushesPerFrame));
         json.put("batchedDrawsPerFrame", round(batchedDrawsPerFrame));

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.graphics.internal.GpuFrameTimer;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
@@ -29,6 +30,8 @@ public final class WindowContext {
     private WindowTree.Node<WindowContext> node;
 
     private boolean closeRequested;
+    // The GPU time of its frames, in its OpenGL context
+    private final GpuFrameTimer gpuTimer = new GpuFrameTimer();
 
     WindowContext(int id,
                   Context owner,
@@ -146,6 +149,8 @@ public final class WindowContext {
 
     public boolean closesEngine() { return closesEngine; }
 
+    GpuFrameTimer gpuTimer() { return gpuTimer; }
+
     void setNode(WindowTree.Node<WindowContext> node) { this.node = node; }
 
     /** Ask to close the window: done by the engine at the end of the current frame, with the windows below it. */
@@ -168,6 +173,7 @@ public final class WindowContext {
 
 
     public void unload(){
+        gpuTimer.release();
         window.destroyWindow();
     }
 }

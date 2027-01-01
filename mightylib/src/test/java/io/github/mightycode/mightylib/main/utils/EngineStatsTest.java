@@ -152,6 +152,20 @@ class EngineStatsTest {
     }
 
     @Test
+    void theGpuTimeOfAFrameIsTheMeanOfTheFramesThatHaveOne() {
+        assertEquals(-1.0, stats.getFrameGpuMs());
+        // Three frames, the first before any result of the GPU
+        MainUtilsAccess.stats().countFrameGpuNanos(stats, 2 * MS);
+        MainUtilsAccess.stats().countFrameGpuNanos(stats, 4 * MS);
+        MainUtilsAccess.stats().endSecond(stats, 3, 3, 0, 0);
+        assertEquals(3.0, stats.getFrameGpuMs(), 1e-9);
+        assertEquals(3.0, stats.toJson().getDouble("frameGpuMs"));
+
+        MainUtilsAccess.stats().endSecond(stats, 1, 1, 0, 0);
+        assertEquals(-1.0, stats.getFrameGpuMs(), "no result during the second");
+    }
+
+    @Test
     void theScriptsAreCountedPerTick() {
         for (int i = 0; i < 6; ++i)
             stats.countScriptCall();

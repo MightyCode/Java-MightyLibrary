@@ -238,11 +238,24 @@ public final class Context implements IView {
                 continue;
 
             window.getWindow().bindWindow();
+            window.gpuTimer().begin();
             if (window.isMain())
                 displayMainWindow();
             else
                 window.getView().displayByContext();
+            window.gpuTimer().end();
         }
+    }
+
+    // The last GPU times known of its windows, added: -1 when none is known yet
+    long lastGpuNanos() {
+        long nanos = -1;
+        for (WindowContext window : getWindows()) {
+            long last = window.gpuTimer().lastNanos();
+            if (last >= 0)
+                nanos = Math.max(0, nanos) + last;
+        }
+        return nanos;
     }
 
     // The scene, then the overlays of the services (the console) over the main window of the main context
