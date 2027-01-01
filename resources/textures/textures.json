@@ -73,6 +73,54 @@
 				"file": "throwEarth.png",
 				"qualityType" : "pixelart"
 			},
+			"submarineShip" : {
+				"file": "submarineShip.png",
+				"qualityType" : "pixelart"
+			},
+			"submarineTorpedo" : {
+				"file": "submarineTorpedo.png",
+				"qualityType" : "pixelart"
+			},
+			"submarineMine" : {
+				"file": "submarineMine.png",
+				"qualityType" : "pixelart"
+			},
+			"submarineJelly" : {
+				"file": "submarineJelly.png",
+				"qualityType" : "pixelart"
+			},
+			"submarineBoss" : {
+				"file": "submarineBoss.png",
+				"qualityType" : "pixelart"
+			},
+			"submarineBlast" : {
+				"file": "submarineBlast.png",
+				"qualityType" : "pixelart"
+			},
+			"submarineBubble" : {
+				"file": "submarineBubble.png",
+				"qualityType" : "pixelart"
+			},
+			"submarineLamp" : {
+				"file": "submarineLamp.png",
+				"qualityType" : "pixelart"
+			},
+			"submarineRock" : {
+				"file": "submarineRock.png",
+				"qualityType" : "pixelart"
+			},
+			"submarineFar" : {
+				"file": "submarineFar.png",
+				"qualityType" : "pixelart"
+			},
+			"submarineMiddle" : {
+				"file": "submarineMiddle.png",
+				"qualityType" : "pixelart"
+			},
+			"submarineNear" : {
+				"file": "submarineNear.png",
+				"qualityType" : "pixelart"
+			},
 			"factoryTiles" : {
 				"file": "factoryTiles.png",
 				"qualityType" : "pixelart"

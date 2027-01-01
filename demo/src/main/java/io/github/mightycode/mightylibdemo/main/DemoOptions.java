@@ -6,10 +6,11 @@ import io.github.mightycode.mightylib.options.Option;
 import io.github.mightycode.mightylib.options.RangeType;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.sounds.SoundOptions;
+import io.github.mightycode.mightylibdemo.scenes.Submarine2D;
 
 /**
  * The options of the demo, as a game declares its own: one of each type for its subtitles (SaveSlots2D, zone options),
- * and the volume of two nodes of its gains (SoundMap2D, Sound2D). The screen of the options of the engine shows them all
+ * the volume of two nodes of its gains (SoundMap2D, Sound2D) and the scrolling of Submarine2D. The screen of the options of the engine shows them all
  * (GUIWidgets2D, zone screens). Kept in options/ of the folder of the player.
  */
 public final class DemoOptions {
@@ -37,6 +38,12 @@ public final class DemoOptions {
     public static final Option<Float> MUSIC_VOLUME = SoundOptions.volume("demo:sound.music").label("Music");
     public static final Option<Float> EFFECTS_VOLUME = SoundOptions.volume("demo:sound.sfx").label("Sounds");
 
+    // Of the machine: it suits the screen and the graphics card
+    public static final Option<Boolean> SMOOTH_SCROLLING = Option.toggle("demo:submarine.smooth_scrolling", false)
+            .label("Smooth scrolling of the submarine")
+            .description("The picture of Submarine2D moves by pixels of the screen, for a little more work of the card")
+            .page(EngineOptionKeys.DISPLAY_PAGE).scope(EOptionScope.MACHINE);
+
     static void Register(EngineRegistry registry) {
         registry.options()
                 .register(SUBTITLES)
@@ -45,6 +52,7 @@ public final class DemoOptions {
                 .register(SUBTITLE_COLOR)
                 .register(MUSIC_VOLUME, SoundOptions.nodeVolume("music"))
                 .register(EFFECTS_VOLUME, SoundOptions.nodeVolume("sfx"))
+                .register(SMOOTH_SCROLLING, Submarine2D::ApplySmoothScrolling)
                 // In every screen of options: beside the volume of the engine, and before the pages of the engine
                 .moveAfter(EngineOptionKeys.MASTER_VOLUME, MUSIC_VOLUME, EFFECTS_VOLUME)
                 .pages(SUBTITLES_PAGE, SoundOptions.PAGE);

@@ -56,6 +56,13 @@ public class ActionId {
     // Throw2D: held to give the strength of the throw, also validates its menus
     public static final InputAction THROW = InputAction.of("demo:throw");
 
+    // Submarine2D: the submarine in its view, its torpedoes while it is held
+    public static final InputAction SUBMARINE_UP = InputAction.of("demo:submarine_up");
+    public static final InputAction SUBMARINE_DOWN = InputAction.of("demo:submarine_down");
+    public static final InputAction SUBMARINE_LEFT = InputAction.of("demo:submarine_left");
+    public static final InputAction SUBMARINE_RIGHT = InputAction.of("demo:submarine_right");
+    public static final InputAction SUBMARINE_FIRE = InputAction.of("demo:submarine_fire");
+
     public static final InputAction SELECT_UP = InputAction.of("demo:select_up");
     public static final InputAction SELECT_DOWN = InputAction.of("demo:select_down");
 }

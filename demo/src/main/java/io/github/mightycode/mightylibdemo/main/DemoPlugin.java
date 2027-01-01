@@ -233,6 +233,16 @@ public class DemoPlugin implements IPlugin {
 
                 .action(ActionId.THROW, any(key(GLFW_KEY_SPACE), button(Gamepad.BUTTON_SOUTH)))
 
+                .action(ActionId.SUBMARINE_UP, any(key(GLFW_KEY_W), key(GLFW_KEY_UP),
+                        button(Gamepad.BUTTON_DPAD_UP), stick(Gamepad.AXIS_LEFT_Y, NEGATIVE)))
+                .action(ActionId.SUBMARINE_DOWN, any(key(GLFW_KEY_S), key(GLFW_KEY_DOWN),
+                        button(Gamepad.BUTTON_DPAD_DOWN), stick(Gamepad.AXIS_LEFT_Y, POSITIVE)))
+                .action(ActionId.SUBMARINE_LEFT, any(key(GLFW_KEY_A), key(GLFW_KEY_LEFT),
+                        button(Gamepad.BUTTON_DPAD_LEFT), stick(Gamepad.AXIS_LEFT_X, NEGATIVE)))
+                .action(ActionId.SUBMARINE_RIGHT, any(key(GLFW_KEY_D), key(GLFW_KEY_RIGHT),
+                        button(Gamepad.BUTTON_DPAD_RIGHT), stick(Gamepad.AXIS_LEFT_X, POSITIVE)))
+                .action(ActionId.SUBMARINE_FIRE, any(key(GLFW_KEY_SPACE), button(Gamepad.BUTTON_SOUTH)))
+
                 .action(ActionId.TAB, key(GLFW_KEY_TAB))
                 .action(ActionId.HELP, key(GLFW_KEY_F1))
                 .action(ActionId.ZONE_NEXT, key(GLFW_KEY_PAGE_DOWN))
@@ -272,7 +282,9 @@ public class DemoPlugin implements IPlugin {
                 .set(SetId.SCENES, ActionId.MOVE_LEFT, ActionId.MOVE_RIGHT, ActionId.MOVE_FORWARD,
                         ActionId.MOVE_BACKWARD, ActionId.MOVE_UP, ActionId.MOVE_DOWN, ActionId.SHIFT,
                         ActionId.MOVE_LEFT_2D, ActionId.MOVE_RIGHT_2D, ActionId.MOVE_UP_2D, ActionId.MOVE_DOWN_2D,
-                        ActionId.THROW, ActionId.TAB, ActionId.SPLIT_VIEW, ActionId.ENTER, ActionId.SELECT_UP,
+                        ActionId.THROW, ActionId.SUBMARINE_UP, ActionId.SUBMARINE_DOWN, ActionId.SUBMARINE_LEFT,
+                        ActionId.SUBMARINE_RIGHT, ActionId.SUBMARINE_FIRE, ActionId.TAB, ActionId.SPLIT_VIEW,
+                        ActionId.ENTER, ActionId.SELECT_UP,
                         ActionId.SELECT_DOWN, ActionId.LEFT_CLICK, ActionId.RIGHT_CLICK, ActionId.MIDDLE_CLICK)
                 .set(SetId.SCENES, AxisId.MOVE_RIGHT_3D, AxisId.MOVE_FORWARD_3D, AxisId.MOVE_UP_3D, AxisId.LOOK_RIGHT,
                         AxisId.LOOK_UP)
