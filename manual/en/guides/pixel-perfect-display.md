@@ -100,6 +100,34 @@ without a whole factor: in `FIT`, or in a window smaller than the picture.
   [[api:Camera2D#snapToPixel|Camera2D.snapToPixel]] instead, on the grid the view is on; its step is 1 /
   [[api:Camera2D#getSurfacePixelsPerUnitX|getSurfacePixelsPerUnitX()]].
 
+### Let the player choose
+
+Some players want the smooth scrolling, others the steps of the old consoles, and a small graphics card may prefer the
+small picture. Make it an [option](player-options.md), whose effect changes the surface of the window:
+
+[[example:SmoothScrolling#option]]
+
+The option appears on the page of the display, next to those of the engine, and changes the game behind the menu at
+once. The engine has no such option by itself: the steps are a choice of style, yours first.
+
+### What it costs
+
+The card fills the pixels of the window instead of those of the small picture: 25 times more at a factor of 5. The
+pixel art costs little for each of them, the light keeps its small picture, the full screen effects grow the most. A
+whole game (three backgrounds, lights, shadows, a glow on the full screen), on a GeForce RTX 4080 SUPER:
+
+| Window | `VIRTUAL` | `WINDOW` |
+|---|---|---|
+| 960 x 540 (factor 2) | 0.13 ms | 0.16 ms |
+| 1920 x 1080 (factor 4) | 0.15 ms | 0.32 ms |
+| 2400 x 1350 (factor 5) | 0.18 ms | 0.48 ms |
+
+A frame at 60 images per second has 16.7 ms. A small card takes many times longer: measure your game on the smallest
+one you aim at, with `?stats frameGpuMs`, the time of the card for a frame. A card with little to do slows down, and
+its milliseconds grow: compare the two surfaces in the same run.
+
+The scene `Submarine2D` of the [demo](../reference/demo-scenes.md) is this game: its pause has the option.
+
 ## Texts
 
 The engine brings a pixel art font, [[api:EngineResources#PIXEL_FONT]], drawn without smoothing at 16 pixels: give your
@@ -129,4 +157,5 @@ Resize the window: the factor jumps from one whole value to the next, the pictur
 
 - [Arcade physics](arcade-physics.md): bodies moved pixel by pixel, in the same units.
 - [Follow camera](follow-camera.md): a camera that follows a body without trembling.
+- [Options of the player](player-options.md): the page where the player chooses the scrolling.
 - [Reference of the commands](../reference/commands.md): `window` and `camera` in full.
