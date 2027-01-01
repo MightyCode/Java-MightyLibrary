@@ -31,10 +31,10 @@ import java.util.function.Predicate;
 /**
  * The chain of full screen effects of a view (Scene.enableScreenEffects2D): its effects are applied to the image of
  * the surface of the view, one after the other in the order of the list, at the size of that surface; what they count
- * in pixels is in virtual pixels, as fine as the surface is (ESurfaceResolution.WINDOW). Applied when the view ends
- * drawing its surface, over everything; a view that calls {@link #apply} earlier in its frame (after its world, before
- * its interface) keeps what it draws afterwards out of the effects. An empty chain, or one whose effects are all
- * skipped, costs nothing: no surface, no pass. Main thread.
+ * in pixels is in virtual pixels, even on a surface as fine as its window (ESurfaceResolution.WINDOW). Applied when the
+ * view ends drawing its surface, over everything; a view that calls {@link #apply} earlier in its frame (after its
+ * world, before its interface) keeps what it draws afterwards out of the effects. An empty chain, or one whose effects
+ * are all skipped, costs nothing: no surface, no pass. Main thread.
  */
 public final class ScreenEffects2D {
     static {

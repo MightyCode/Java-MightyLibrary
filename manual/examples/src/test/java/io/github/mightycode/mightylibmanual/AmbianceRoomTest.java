@@ -21,6 +21,9 @@ import static org.junit.jupiter.api.Assertions.*;
 // changes with the ambiance, the interface never does; the kit fails the test on an ERROR or a leak
 @MightySceneTest(config = AmbianceRoomTest.Config.class)
 class AmbianceRoomTest {
+    // Pixels of the window per virtual pixel, for the fine surface
+    private static final int SCALE = 2;
+
     static final class Config implements Supplier<EngineConfig> {
         @Override
         public EngineConfig get() {
@@ -102,8 +105,6 @@ class AmbianceRoomTest {
             sum += (image.rgb(x * SCALE + i % SCALE, y * SCALE + i / SCALE) >> shift) & 0xFF;
         return sum / (SCALE * SCALE);
     }
-
-    private static final int SCALE = 2;
 
     // Its effects count in virtual pixels, without a line for it: as fine as the window, the same image
     @Test
