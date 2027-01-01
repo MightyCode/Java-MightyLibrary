@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.GLStateCache;
+import io.github.mightycode.mightylib.graphics.internal.SavedViewport;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.internal.GlowImage;
@@ -62,6 +63,7 @@ public final class ScreenEffects2D {
     private boolean applying;
     private boolean misuseReported;
     private int lastPasses;
+    private final SavedViewport viewport = new SavedViewport();
     private final GpuTimer gpuTimer = new GpuTimer("screen effects");
     private long lastNanos;
     private boolean released;
@@ -299,12 +301,8 @@ public final class ScreenEffects2D {
             if (passes.copies() > 0 && !copyReady())
                 return;
 
-            GLContext context = GLContext.current();
-            GLStateCache state = context.state();
-            int viewportX = context.viewportX();
-            int viewportY = context.viewportY();
-            int viewportWidth = context.viewportWidth();
-            int viewportHeight = context.viewportHeight();
+            GLStateCache state = GLContext.currentState();
+            viewport.save();
             boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
             if (scissor)
                 state.capability(GLStateCache.SCISSOR_TEST, false);
@@ -352,7 +350,7 @@ public final class ScreenEffects2D {
                 gpuTimer.end();
                 if (scissor)
                     state.capability(GLStateCache.SCISSOR_TEST, true);
-                GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
+                viewport.giveBack();
             }
             lastPasses = count + passes.copies();
             lastNanos = System.nanoTime() - start;

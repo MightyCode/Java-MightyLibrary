@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.GLStateCache;
+import io.github.mightycode.mightylib.graphics.internal.SavedViewport;
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry2D;
@@ -24,7 +25,6 @@ import org.lwjgl.BufferUtils;
 
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
-import java.nio.IntBuffer;
 import java.util.Arrays;
 
 import static org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT;
@@ -40,11 +40,9 @@ import static org.lwjgl.opengl.GL11.GL_TEXTURE_MIN_FILTER;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_S;
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_WRAP_T;
 import static org.lwjgl.opengl.GL11.GL_UNSIGNED_BYTE;
-import static org.lwjgl.opengl.GL11.GL_VIEWPORT;
 import static org.lwjgl.opengl.GL11.glClear;
 import static org.lwjgl.opengl.GL11.glClearColor;
 import static org.lwjgl.opengl.GL11.glGetFloatv;
-import static org.lwjgl.opengl.GL11.glGetIntegerv;
 import static org.lwjgl.opengl.GL11.glGetTexImage;
 import static org.lwjgl.opengl.GL11.glTexImage2D;
 import static org.lwjgl.opengl.GL11.glTexParameteri;
@@ -107,7 +105,7 @@ final class SVGRasterizer {
             new Vector4f(0f));
 
     // The state given back
-    private final IntBuffer savedInts = BufferUtils.createIntBuffer(16);
+    private final SavedViewport savedViewport = new SavedViewport();
     private final FloatBuffer savedClear = BufferUtils.createFloatBuffer(16);
 
     // The image being made
@@ -154,9 +152,7 @@ final class SVGRasterizer {
 
         GLContext context = GLContext.current();
         GLStateCache state = context.state();
-        savedInts.clear();
-        glGetIntegerv(GL_VIEWPORT, savedInts);
-        int vx = savedInts.get(0), vy = savedInts.get(1), vw = savedInts.get(2), vh = savedInts.get(3);
+        savedViewport.save();
         savedClear.clear();
         glGetFloatv(GL_COLOR_CLEAR_VALUE, savedClear);
         boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
@@ -182,7 +178,7 @@ final class SVGRasterizer {
             // No target left attached: a texture deleted while attached to a framebuffer keeps its memory
             attach(0);
             context.unbindFramebuffer(framebuffer);
-            GLContext.setViewport(vx, vy, vw, vh);
+            savedViewport.giveBack();
             glClearColor(savedClear.get(0), savedClear.get(1), savedClear.get(2), savedClear.get(3));
             if (!scissor)
                 state.disableScissor();

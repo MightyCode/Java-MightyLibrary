@@ -3,7 +3,12 @@ package io.github.mightycode.mightylib.test;
 import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.Cutout2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.BloomEffect2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffect2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.screeneffect.ScreenEffects2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.ESurfaceResolution;
@@ -12,6 +17,9 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.WindowView;
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
+import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
+import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.screen.Screen;
@@ -22,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -90,6 +99,58 @@ class FineSurfaceGLTest {
         public void unload() {
             super.unload();
             sheet.unload();
+        }
+    }
+
+    // Notes the pixels per virtual pixel of every target the view draws into, and of its surface given back after each
+    public static final class TargetsScene extends Scene {
+        final Map<String, Integer> scales = new TreeMap<>();
+        private Cutout2D cutout;
+        private Lighting2D lighting;
+        private ScreenEffects2D effects;
+
+        private final class NotedEffect extends ScreenEffect2D {
+            NotedEffect() {
+                super("noted", EngineResources.SCREEN_INVERT);
+            }
+
+            @Override
+            protected void prepare(int pass) {
+                note("pass of an effect");
+            }
+        }
+
+        private void note(String target) {
+            scales.put(target, GLContext.current().viewportScale());
+        }
+
+        @Override
+        public void launch(String[] args) {
+            cutout = enableCutout2D().setSet(new CutoutSet2D(1f));
+            cutout.set().add(new CutoutZone2D(CutoutShapes.circle(30)).setPosition(180, 110));
+            lighting = enableLighting2D();
+            PointLight2D light = new PointLight2D(220f, 220f);
+            light.setShadows(true).setPosition(240f, 140f);
+            lighting.add(light);
+            lighting.addImageDrawer((drawn, batch, camera) -> note("light image"));
+            lighting.addOcclusionDrawer((drawn, batch, camera) -> note("occlusion image"));
+            effects = enableScreenEffects2D().add(new NotedEffect());
+        }
+
+        @Override
+        public void display() {
+            scales.clear();
+            setVirtualScene();
+            clear();
+            note("surface");
+            cutout.render();
+            note("surface after the cutout");
+            lighting.render();
+            note("surface after the light");
+            effects.apply();
+            note("surface after the effects");
+            setAndDisplayRealScene();
+            note("window");
         }
     }
 
@@ -230,6 +291,23 @@ class FineSurfaceGLTest {
         assertEquals(RED, rgb(image, left + size - 1, top + size - 1));
         assertEquals(BACKGROUND, rgb(image, left - 1, top));
         assertEquals(BACKGROUND, rgb(image, left + size, top + size - 1));
+    }
+
+    // The factor goes with the viewport: an image of the virtual size and the window have 1, the surface has its own back
+    @Test
+    void theScaleOfTheSurfaceGoesWithItsViewport(SceneRunner runner) {
+        runner.start(TargetsScene::new).untilLoaded();
+        runner.frames(3);
+        TargetsScene scene = (TargetsScene) runner.scene();
+        changed = scene.context();
+        for (ESurfaceResolution resolution : ESurfaceResolution.values()) {
+            changed.setSurfaceResolution(resolution);
+            runner.frames(2);
+            int factor = resolution == ESurfaceResolution.WINDOW ? FACTOR : 1;
+            assertEquals(Map.of("surface", factor, "surface after the cutout", factor, "surface after the light", factor,
+                    "surface after the effects", factor, "light image", 1, "occlusion image", 1,
+                    "pass of an effect", 1, "window", 1), scene.scales, resolution.toString());
+        }
     }
 
     // What glows holds a second image of the size of the surface: made again with it
