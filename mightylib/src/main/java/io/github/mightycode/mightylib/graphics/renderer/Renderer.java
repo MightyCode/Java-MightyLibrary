@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReceptio
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
+import io.github.mightycode.mightylib.graphics.renderer.internal.PixelScaleValue;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.IDisplayable;
@@ -110,6 +111,8 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     private int drawnCutoutMode;
     // Size of the viewport of the draw, in pixels: sent with the other values
     private final Vector2f viewportSize = new Vector2f();
+    // Its pixels per virtual pixel
+    private final PixelScaleValue pixelScale = new PixelScaleValue();
     // Tint of a program of texture (white: unchanged), sent by every renderer so that no draw keeps the tint of
     // another renderer of the same program; the vertex color of a batched draw
     private final Color4f tint = new Color4f(1f, 1f, 1f, 1f);
@@ -122,7 +125,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     static final Set<String> BATCH_HANDLED_VALUES = Set.of(ShaderUniforms.PROJECTION, ShaderUniforms.VIEW,
             ShaderUniforms.MODEL, ShaderUniforms.COLOR, ShaderUniforms.LINEAR_COLORS, ShaderUniforms.VIEWPORT_SIZE,
             ShaderUniforms.TINT, ShaderUniforms.FLASH, ShaderUniforms.LIGHT_MODE, ShaderUniforms.CUTOUT_MODE,
-            ShaderUniforms.GLOW);
+            ShaderUniforms.GLOW, ShaderUniforms.PIXEL_SCALE);
 
     // Order of the draw in a sorted view (setLayer, setSortDepth)
     private int layer;
@@ -188,6 +191,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         putOptionalValue(ShaderUniforms.GLOW, glowValue);
         putOptionalValue(ShaderUniforms.VIEWPORT_SIZE,
                 new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class, viewportSize));
+        putOptionalValue(ShaderUniforms.PIXEL_SCALE, pixelScale.uniform());
         putOptionalValue(ShaderUniforms.TINT, tintValue);
         putOptionalValue(ShaderUniforms.FLASH, flash.uniform());
     }
@@ -607,8 +611,10 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         cutoutModeValue.setObject(drawnCutoutMode);
 
         GLContext context = GLContext.currentOrNull();
-        if (context != null)
+        if (context != null) {
             viewportSize.set(context.viewportWidth(), context.viewportHeight());
+            pixelScale.set(context.viewportScale());
+        }
     }
 
     /**

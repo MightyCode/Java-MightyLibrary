@@ -326,25 +326,25 @@ class Vector2DTest {
     @Test
     void theStrokeUnitKeySwitchesTheWidthsButNotTheHairline(SceneRunner runner) {
         Vector2D scene = start(runner);
-        // The corners: 3 world units or 1 pixel of the screen
+        // The corners: 3 world units or 1 virtual pixel
         VectorShape2DRenderer corners = scene.strokes().shapes().get(3);
         VectorShape2DRenderer hairline = scene.lines().hairline();
-        assertFalse(scene.style().screenUnits());
+        assertFalse(scene.style().virtualPixels());
         assertEquals(EStrokeUnit.WORLD, corners.getStrokeUnit());
         assertEquals(3f, corners.getStrokeWidth(), EPSILON);
 
         runner.key(VectorStyle.STROKE_UNIT_KEY, 1).frames(2);
-        assertTrue(scene.style().screenUnits());
-        assertEquals(EStrokeUnit.SCREEN_PIXELS, corners.getStrokeUnit());
+        assertTrue(scene.style().virtualPixels());
+        assertEquals(EStrokeUnit.VIRTUAL_PIXELS, corners.getStrokeUnit());
         assertEquals(1f, corners.getStrokeWidth(), EPSILON);
-        assertEquals(EStrokeUnit.SCREEN_PIXELS, hairline.getStrokeUnit());
+        assertEquals(EStrokeUnit.VIRTUAL_PIXELS, hairline.getStrokeUnit());
         assertEquals(1f, hairline.getStrokeWidth(), EPSILON);
 
         runner.key(VectorStyle.STROKE_UNIT_KEY, 1).frames(2);
         assertEquals(EStrokeUnit.WORLD, corners.getStrokeUnit());
         assertEquals(3f, corners.getStrokeWidth(), EPSILON);
-        // Its own stroke: one pixel of the screen whatever the unit of the others
-        assertEquals(EStrokeUnit.SCREEN_PIXELS, hairline.getStrokeUnit());
+        // Its own stroke: one virtual pixel whatever the unit of the others
+        assertEquals(EStrokeUnit.VIRTUAL_PIXELS, hairline.getStrokeUnit());
         assertEquals(1f, hairline.getStrokeWidth(), EPSILON);
     }
 

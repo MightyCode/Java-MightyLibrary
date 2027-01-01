@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.SavedViewport;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
@@ -142,6 +144,30 @@ class SVGTextureGLTest {
             renderers.add(svg);
         }
         return renderers;
+    }
+
+    // An image made gives back the whole viewport, its pixels per virtual pixel with it
+    @Test
+    void makingAnImageGivesTheViewportBackWithItsScale(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, SVGTextureGLTest::icons);
+            SavedViewport before = new SavedViewport();
+            before.save();
+            try (Views.Scope ignored = Views.enter(scene)) {
+                mode(renderers, ESVGDrawMode.TEXTURE);
+                new Capture(runner).draw(() -> renderers.forEach(SVGRenderer::display));
+                long made = textures().totalRasterized();
+                GLContext.setViewport(1, 2, 30, 40, 3);
+                textures().rasterize();
+                assertTrue(textures().totalRasterized() > made, "no image made");
+                GLContext context = GLContext.current();
+                assertArrayEquals(new int[]{1, 2, 30, 40, 3}, new int[]{context.viewportX(), context.viewportY(),
+                        context.viewportWidth(), context.viewportHeight(), context.viewportScale()});
+            } finally {
+                before.giveBack();
+            }
+            unload(runner, scene, renderers);
+        });
     }
 
     @Test

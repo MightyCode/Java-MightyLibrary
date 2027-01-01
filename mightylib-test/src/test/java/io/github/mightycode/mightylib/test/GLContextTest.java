@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.SavedViewport;
 import io.github.mightycode.mightylib.graphics.utils.KitGraphicsAccess;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.opengl.GL11C;
@@ -23,6 +25,29 @@ class GLContextTest {
         assertTrue(major > 3 || (major == 3 && minor >= 3), version);
         assertNotEquals(0, GL11C.glGetInteger(GL32C.GL_CONTEXT_PROFILE_MASK) & GL32C.GL_CONTEXT_CORE_PROFILE_BIT,
                 version);
+    }
+
+    // A viewport has 1 pixel per virtual pixel unless told; a drawing of the kit gives it back with its scale
+    @Test
+    void theViewportKeepsItsPixelsPerVirtualPixel(SceneRunner runner) {
+        runner.frames(1);
+        SavedViewport before = new SavedViewport();
+        before.save();
+        try {
+            GLContext context = GLContext.current();
+            GLContext.setViewport(0, 0, 60, 40, 2);
+            assertEquals(2, context.viewportScale());
+            int[] inside = new int[1];
+            KitGraphicsAccess.drawOffscreen(8, 8, 0f, 0f, 0f, () -> inside[0] = context.viewportScale());
+            assertEquals(1, inside[0]);
+            assertEquals(60, context.viewportWidth());
+            assertEquals(2, context.viewportScale());
+
+            GLContext.setViewport(0, 0, 60, 40);
+            assertEquals(1, context.viewportScale());
+        } finally {
+            before.giveBack();
+        }
     }
 
     // The images of the tests (SceneRunner.capture) need it: the pixels of a hidden window may not belong to it

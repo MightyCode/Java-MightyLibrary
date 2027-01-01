@@ -293,7 +293,7 @@ public abstract class VectorShape2DRenderer extends Shape2DRenderer {
         return stroke.alignment();
     }
 
-    // WORLD by default (the width follows the zoom), SCREEN_PIXELS for the same width at every zoom
+    // WORLD by default (the width follows the zoom), VIRTUAL_PIXELS for the same width at every zoom
     public final VectorShape2DRenderer setStrokeUnit(EStrokeUnit unit) {
         stroke.setUnit(unit);
         return this;

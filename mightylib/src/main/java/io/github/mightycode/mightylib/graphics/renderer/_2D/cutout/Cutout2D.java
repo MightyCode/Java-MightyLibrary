@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.cutout;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.GLStateCache;
+import io.github.mightycode.mightylib.graphics.internal.SavedViewport;
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.EFrameBufferFormat;
@@ -14,6 +15,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.Cuto
 import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.CutoutRuns;
 import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.IViewCutout;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer.internal.PixelScaleValue;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
@@ -71,6 +73,7 @@ public final class Cutout2D {
             IMAGE_UNIT);
     private final int[] bounds = new int[4];
     private final ViewBox viewBox = new ViewBox();
+    private final SavedViewport viewport = new SavedViewport();
     private final CutoutRuns.IRectSink sink = this::pixelRect;
 
     private CutoutSet2D set;
@@ -217,19 +220,15 @@ public final class Cutout2D {
         checkAlive();
         drawnFrame = Batches2D.of(view.engine()).frame();
         followSurface();
-        GLContext context = GLContext.current();
-        GLStateCache glState = context.state();
-        int viewportX = context.viewportX();
-        int viewportY = context.viewportY();
-        int viewportWidth = context.viewportWidth();
-        int viewportHeight = context.viewportHeight();
+        GLStateCache glState = GLContext.currentState();
+        viewport.save();
         boolean scissor = glState.isEnabled(GLStateCache.SCISSOR_TEST);
 
         // The draws asked before go to their target
         image.bindFrameBuffer();
         if (scissor)
             glState.capability(GLStateCache.SCISSOR_TEST, false);
-        GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
+        GLContext.setViewport(0, 0, image.getWidth(), image.getHeight(), surfaceScale());
         glClearBufferfv(GL_COLOR, 0, CLEAR);
 
         lastZones = 0;
@@ -241,7 +240,13 @@ public final class Cutout2D {
         image.unbindFrameBuffer();
         if (scissor)
             glState.capability(GLStateCache.SCISSOR_TEST, true);
-        GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
+        viewport.giveBack();
+    }
+
+    // Pixels of the surface, and of the image, per virtual pixel
+    private int surfaceScale() {
+        return PixelScaleValue.OfSurface(surface.getWidth(),
+                view.context().getWindow().getInfo().getVirtualSizeRef().x);
     }
 
     private void drawZones() {

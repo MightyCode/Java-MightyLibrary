@@ -23,6 +23,7 @@ public final class ViewCullBounds {
     private Class<?> owner;
     // World units of one pixel of the viewport (columns: a pixel along x, a pixel along y), NaN when unknown
     private float pixelXX = Float.NaN, pixelXY = Float.NaN, pixelYX = Float.NaN, pixelYY = Float.NaN;
+    private int pixelsPerVirtualPixel = 1;
 
     /** A box in the space of the model: transformed by the model matrix of the draw (the box of its 4 corners). */
     public ViewCullBounds local(float minX, float minY, float maxX, float maxY) {
@@ -46,7 +47,8 @@ public final class ViewCullBounds {
 
     /**
      * Widens the box (added to the margins already given): world units on each side (vertices moved by a shader, a
-     * stroke in world units), and pixels of the viewport on each side (anti-aliasing, a stroke in pixels).
+     * stroke in world units), and pixels of the viewport on each side (anti-aliasing). A length in virtual pixels is
+     * first multiplied by {@link #pixelsPerVirtualPixel}.
      */
     public ViewCullBounds margin(float world, float pixels) {
         worldMargin += Math.max(0f, world);
@@ -72,6 +74,13 @@ public final class ViewCullBounds {
         this.model = model;
         this.owner = owner;
         pixelXX = pixelXY = pixelYX = pixelYY = Float.NaN;
+        pixelsPerVirtualPixel = 1;
+        return this;
+    }
+
+    // The pixels of the viewport of the draw per virtual pixel
+    ViewCullBounds pixelScale(int pixels) {
+        pixelsPerVirtualPixel = pixels;
         return this;
     }
 
@@ -95,6 +104,12 @@ public final class ViewCullBounds {
     public float worldPerPixel() {
         return LargestStretch(pixelXX, pixelXY, pixelYX, pixelYY);
     }
+
+    /**
+     * The pixels of the viewport of the draw per virtual pixel: more than 1 on a surface finer than the virtual size,
+     * 1 elsewhere.
+     */
+    public int pixelsPerVirtualPixel() { return pixelsPerVirtualPixel; }
 
     /**
      * The same in units of the space of the model (the model matrix inverted: a scale of 2 halves it): NaN when

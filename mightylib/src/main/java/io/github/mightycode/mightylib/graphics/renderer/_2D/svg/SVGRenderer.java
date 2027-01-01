@@ -82,9 +82,9 @@ import java.util.function.Supplier;
  * opacity (in their average color when the gradient table of the engine is full); the opacity of a group is
  * multiplied into each of its shapes (exact without overlap; where its shapes overlap, they blend twice). A stroke is
  * drawn as a fill of its outline, covered once where it overlaps itself (a {@code non-scaling-stroke} not clipped
- * keeps its width in pixels at every zoom instead). Clip paths cut the shapes in their geometry, with smooth edges.
- * Texts, images, markers, filters, masks and the clip path of a clip path are not drawn (reported by the WARNING of
- * the file).
+ * keeps its width in virtual pixels at every zoom instead). Clip paths cut the shapes in their geometry, with smooth
+ * edges. Texts, images, markers, filters, masks and the clip path of a clip path are not drawn (reported by the
+ * WARNING of the file).
  * <p>
  * Each element with an id can be moved, turned, scaled, faded, hidden, shown or recolored for this renderer only
  * through its handle ({@link #element}), without building a new geometry. A trim, a dash offset, a moved clip path or
@@ -467,10 +467,12 @@ public final class SVGRenderer extends Renderer implements ITintable {
             int level = level(current);
             // Zoomed deep: the level drawn while the region of the first draw builds (but for an image, made from the
             // whole level)
-            CropRegion.EKind region = chooseRegion(current, level);
+            // The surface of the view: outside its drawing, the viewport is the one of the window
+            int pixelsPerVirtualPixel = Views.current().context().getWindow().getInfo().getSurfaceScale();
+            CropRegion.EKind region = chooseRegion(current, level, pixelsPerVirtualPixel);
             boolean whole = region == CropRegion.EKind.WHOLE
                     || (drawMode == ESVGDrawMode.TEXTURE && canBeImage(region));
-            current.prepare(whole ? level : regionChoice.fallback());
+            current.prepare(whole ? level : regionChoice.fallback(), pixelsPerVirtualPixel);
         }
         return this;
     }
@@ -514,7 +516,8 @@ public final class SVGRenderer extends Renderer implements ITintable {
     /**
      * Fixes the size of the image in texture mode, in pixels of the image (both at least 1; beyond the largest texture
      * of the GPU, it is bounded): stretched onto the size of the renderer, never made again on a zoom. By default the
-     * size follows the size drawn on screen by steps ({@link #clearTextureSize}).
+     * size follows the size drawn on screen by steps ({@link #clearTextureSize}). A {@code non-scaling-stroke} is
+     * stretched with the image.
      *
      * @throws IllegalArgumentException for a side under 1
      */
@@ -699,26 +702,27 @@ public final class SVGRenderer extends Renderer implements ITintable {
      */
     private SVGGeometry drawAt(SVGGeometryCache.Entry current, int level) {
         int ceiling = instanceCeiling.of(current);
-        CropRegion.EKind region = chooseRegion(current, level);
+        int pixelsPerVirtualPixel = ScreenPixels.PerVirtualPixel();
+        CropRegion.EKind region = chooseRegion(current, level, pixelsPerVirtualPixel);
         if (drawMode == ESVGDrawMode.TEXTURE) {
             imageable = canBeImage(region);
             if (imageable)
-                return current.draw(level, ceiling);
+                return current.draw(level, ceiling, pixelsPerVirtualPixel);
         }
         switch (region) {
             case REGION: {
                 SVGGeometry drawn = current.drawRegion(level, regionChoice.exponent(), regionChoice.cellX(),
                         regionChoice.cellY(), regionChoice.crop(), regionChoice.view(), regionChoice.fallback(),
-                        ceiling, previousRegion);
+                        ceiling, pixelsPerVirtualPixel, previousRegion);
                 if (drawn != null && drawn.isCropped())
                     previousRegion = drawn;
                 return drawn;
             }
             case OUTSIDE:
                 // Nothing of it seen (culled): any level built, the fallback one asked only when none is
-                return current.drawBuilt(regionChoice.fallback(), ceiling);
+                return current.drawBuilt(regionChoice.fallback(), ceiling, pixelsPerVirtualPixel);
             default:
-                return current.draw(level, ceiling);
+                return current.draw(level, ceiling, pixelsPerVirtualPixel);
         }
     }
 
@@ -729,7 +733,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
     }
 
     // The choice of a region at the level for the view of the reference camera (or of the current view)
-    private CropRegion.EKind chooseRegion(SVGGeometryCache.Entry current, int level) {
+    private CropRegion.EKind chooseRegion(SVGGeometryCache.Entry current, int level, int pixelsPerVirtualPixel) {
         Camera camera = getReferenceCamera() != null ? getReferenceCamera() : Views.current().camera2D();
         Matrix4fc model = modelMatrix();
         ((Matrix4f) camera.getProjection().getObject()).mul((Matrix4f) camera.getView().getObject(), rootToClip);
@@ -738,7 +742,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
         innerMatrix.m00(inner.m00()).m01(inner.m01()).m10(inner.m10()).m11(inner.m11()).m30(inner.m20())
                 .m31(inner.m21());
         rootToClip.mul(innerMatrix);
-        current.box(documentBox);
+        current.box(pixelsPerVirtualPixel, documentBox);
         return regionChoice.choose(rootToClip, documentBox[0], documentBox[1], documentBox[2], documentBox[3],
                 level);
     }
@@ -1389,10 +1393,12 @@ public final class SVGRenderer extends Renderer implements ITintable {
 
         SVGData drawn = current.data();
         boolean linear = colorsLinear();
+        // An image of a fixed size is stretched with the draw, its strokes too: the same on every surface
+        int pixelScale = fixedTextureWidth > 0 ? 1 : current.pixelScale(ScreenPixels.PerVirtualPixel());
         if (states == null || states.atFileState()) {
             releaseOwnImage();
             sharedKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing,
-                    linear);
+                    linear).pixelScale(pixelScale);
             SVGTextureImage image = textures.shared(sharedKey);
             holdShared(image);
             if (!image.isReady()) {
@@ -1407,7 +1413,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
         }
         if (states.shareableByValue()) {
             sharedKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing,
-                    linear).handles(states.values());
+                    linear).pixelScale(pixelScale).handles(states.values());
             SVGTextureImage image = textures.shared(sharedKey);
             holdShared(image);
             if (image.isReady()) {
@@ -1421,7 +1427,8 @@ public final class SVGRenderer extends Renderer implements ITintable {
                 textures.request(image, ownSource());
                 return false;
             }
-            ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear);
+            ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear)
+                    .pixelScale(pixelScale);
             textures.drawn(ownImage);
             if (!ownImage.isMade(states.handlesVersion()))
                 return false;
@@ -1429,7 +1436,8 @@ public final class SVGRenderer extends Renderer implements ITintable {
             drawnImage = ownImage;
             return true;
         }
-        ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear);
+        ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear)
+                .pixelScale(pixelScale);
         holdShared(null);
         if (ownImage == null || ownImage.isDropped())
             ownImage = textures.newOwn(ownKey);
@@ -1507,7 +1515,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
                 return;
             ownKey.set(sharedKey.data(), sharedKey.document(), sharedKey.width(), sharedKey.height(),
                     sharedKey.currentColor(), sharedKey.currentColorSet(), sharedKey.antialiasing(),
-                    sharedKey.linear());
+                    sharedKey.linear()).pixelScale(sharedKey.pixelScale());
             ownImage = textures.newOwn(ownKey);
         }
         textures.request(ownImage, ownSource());
@@ -1684,7 +1692,7 @@ public final class SVGRenderer extends Renderer implements ITintable {
                 finished();
                 return false;
             }
-            current.draw(aim.level());
+            current.draw(aim.level(), PathDetail.MAX_LEVEL, key.pixelScale());
             rasterRows = current.gradientRows(rasterGeometry);
             // A shared image is of the values of its key (version 0), an image of its own of the handles now
             aim.to(image, image.isOwn() ? states.handlesVersion() : 0);
@@ -1705,9 +1713,9 @@ public final class SVGRenderer extends Renderer implements ITintable {
 
         @Override
         public boolean aim(int level, SVGImageAim aim) {
-            rasterGeometry = entry.built(level);
+            rasterGeometry = entry.built(level, key.pixelScale());
             if (rasterGeometry == null || rasterGeometry.range() == null) {
-                entry.prepare(level);
+                entry.prepare(level, key.pixelScale());
                 return false;
             }
             return aimFrom(rasterGeometry, aim);

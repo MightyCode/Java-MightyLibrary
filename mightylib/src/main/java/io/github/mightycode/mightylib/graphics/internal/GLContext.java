@@ -65,6 +65,8 @@ public final class GLContext {
     private int viewportY;
     private int viewportWidth;
     private int viewportHeight;
+    // Pixels of this viewport per virtual pixel: above 1 on a surface as fine as its window only
+    private int viewportScale = 1;
     // The framebuffers bound in this context, the last one on top (bindFramebuffer)
     private int[] boundFramebuffers = new int[8];
     private int boundCount;
@@ -414,8 +416,14 @@ public final class GLContext {
 
     // ---- Viewport ----
 
-    // glViewport, remembered by the current context (read by the shaders that size things in pixels)
+    // glViewport, remembered by the current context (read by the shaders that size things in pixels), of a target whose
+    // pixels are virtual pixels. Saved and given back by SavedViewport
     public static void setViewport(int x, int y, int width, int height) {
+        setViewport(x, y, width, height, 1);
+    }
+
+    // The same on a target of scale pixels per virtual pixel: what is sized in virtual pixels is that much larger
+    public static void setViewport(int x, int y, int width, int height, int scale) {
         glViewport(x, y, width, height);
         GLContext current = CURRENT.getOrNull();
         if (current != null) {
@@ -423,6 +431,7 @@ public final class GLContext {
             current.viewportY = y;
             current.viewportWidth = width;
             current.viewportHeight = height;
+            current.viewportScale = scale;
         }
     }
 
@@ -433,6 +442,9 @@ public final class GLContext {
     public int viewportWidth() { return viewportWidth; }
 
     public int viewportHeight() { return viewportHeight; }
+
+    // Pixels of the viewport per virtual pixel
+    public int viewportScale() { return viewportScale; }
 
     // ---- Bound framebuffers ----
 

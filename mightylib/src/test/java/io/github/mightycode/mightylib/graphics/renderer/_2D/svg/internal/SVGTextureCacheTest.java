@@ -345,8 +345,53 @@ class SVGTextureCacheTest {
         cache.request(image, null);
         frame();
         // Built at once by these executors, but never sent to a GPU: not made
-        assertEquals("built", geometries.entry(data).state(2));
+        assertEquals("built", geometries.entry(data).state(2, 1));
         assertFalse(image.isReady());
+    }
+
+    // The pixels per virtual pixel are in the key: one image by scale, but for a file without non-scaling stroke
+    @Test
+    void anImageByScaleOnlyForAFixedStroke() {
+        SVGData fixed = SVGTestAccess.data("fixed.svg", SVGTestAccess.readBody("<rect x='2' y='2' width='6' height='6'"
+                + " fill='none' stroke='black' vector-effect='non-scaling-stroke'/>"));
+        for (SVGData drawn : new SVGData[]{data, fixed}) {
+            SVGGeometryCache.Entry entry = geometries.entry(drawn);
+            SVGTextureImage one = cache.shared(key(drawn, entry.pixelScale(1)));
+            SVGTextureImage three = cache.shared(key(drawn, entry.pixelScale(3)));
+            if (drawn == data)
+                assertSame(one, three);
+            else
+                assertNotSame(one, three);
+            // The key of the cache is a copy, its scale with it
+            assertSame(three, cache.findShared(key(drawn, entry.pixelScale(3))));
+            assertEquals(drawn == data ? 1 : 3, three.key().pixelScale());
+
+            // Made from the geometry of its scale
+            three.aim(2, 0f, 0f, 10f, 10f, 0);
+            cache.request(three, null);
+            frame();
+            assertEquals("built", entry.state(2, three.key().pixelScale()));
+            assertArrayEquals(new int[]{three.key().pixelScale()}, entry.pixelScales());
+        }
+        // Another file, size or color: the scale of the former one not kept
+        assertEquals(1, key(fixed, 3).set(data, data.document(), 16, 16, 0, false, true, false).pixelScale());
+    }
+
+    private static SVGTextureImage.Key key(SVGData data, int pixelScale) {
+        return new SVGTextureImage.Key().set(data, data.document(), 16, 16, 0, false, true, false)
+                .pixelScale(pixelScale);
+    }
+
+    // An image of its own whose scale changed is made again
+    @Test
+    void anOwnImageOfAnotherScaleIsNotMade() {
+        SVGTextureImage.Key key = key(data, 1);
+        SVGTextureImage own = cache.newOwn(key);
+        cache.request(own, new Source());
+        frame();
+        assertTrue(own.isMade(0));
+        key.pixelScale(3);
+        assertFalse(own.isMade(0));
     }
 
     @Test

@@ -125,6 +125,11 @@ public final class BatchContext implements IBatchTarget, IPendingDraws {
     }
 
     @Override
+    public int viewportScale() {
+        return context.viewportScale();
+    }
+
+    @Override
     public void flush(Object cause) {
         if (active != null)
             BatchAccess.drawBatch().barrier(active, cause);

@@ -24,11 +24,11 @@ import java.util.List;
 /*
  * Base of the vector shapes made of triangles (stroke2DV.glsl): polylines, arrows, polygons. The subclass builds its
  * fills and strokes in a StrokeMesh when they change. An opaque stroke is extruded by the vertex shader: a change of
- * its width (or of zoom for screen pixels) costs no new geometry. A semi-transparent one (alpha of its color under 1)
+ * its width (or of zoom for virtual pixels) costs no new geometry. A semi-transparent one (alpha of its color under 1)
  * is turned into a fill on the CPU (StrokeOutline), every stroke of the shape united in one area, so that it blends
- * once where it overlaps itself: its width (and in screen pixels the size of a pixel) then builds the geometry again,
+ * once where it overlaps itself: its width (and in virtual pixels the size of a pixel) then builds the geometry again,
  * as does crossing alpha 1 (StrokeBuild). The stroke is always centered on the line. Dashes are cut on the CPU
- * (PathDasher): in screen pixels, the geometry is built again when the size of a pixel changes.
+ * (PathDasher): in virtual pixels, the geometry is built again when the size of a pixel changes.
  */
 abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
     // Flattening tolerance of a stroke turned into a fill, per unit of its half width: the grid of its fill
@@ -92,7 +92,8 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
         EStrokeUnit unit = getStrokeUnit();
         boolean dashed = dashes != null;
         float pixel = StrokeBuild.NeedsPixel(width, alpha, unit, dashed) ? worldPerPixel() : 1f;
-        boolean strokeOutdated = strokeBuild.update(width, alpha, unit, dashed, pixel);
+        boolean strokeOutdated = strokeBuild.update(width, alpha, unit, dashed, pixel,
+                ScreenPixels.PerVirtualPixel());
         if (geometryDirty || strokeOutdated || geometryOutdated()) {
             strokeMesh.clear();
             if (strokeBuild.asFill()) {
@@ -136,7 +137,8 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
         if (!(width > 0f))
             return 0f;
         float miter = join == EStrokeJoin.MITER ? Math.max(1f, miterLimit) : 1f;
-        float world = getStrokeUnit() == EStrokeUnit.SCREEN_PIXELS ? width * worldPerPixel() : width;
+        float world = getStrokeUnit() == EStrokeUnit.VIRTUAL_PIXELS
+                ? width * worldPerPixel() * ScreenPixels.PerVirtualPixel() : width;
         return 0.5f * world * miter;
     }
 

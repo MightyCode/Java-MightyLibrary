@@ -32,6 +32,11 @@ public final class ShaderUniforms {
     // Size in pixels of the viewport of the draw (vec2): what a shader sizes in pixels (anti-aliasing, strokes) needs
     public static final String VIEWPORT_SIZE = "mlViewportSize";
     /**
+     * Pixels of that viewport per virtual pixel (float): above 1 on a surface as fine as its window, what a shader
+     * sizes in virtual pixels (the width of a stroke) is multiplied by it. 0 when nothing gave it: read as 1.
+     */
+    public static final String PIXEL_SCALE = "mlPixelScale";
+    /**
      * Color multiplied with what a program of texture draws (vec4, sRGB, white by default): given by every renderer,
      * written in the vertex color by a batched draw.
      */

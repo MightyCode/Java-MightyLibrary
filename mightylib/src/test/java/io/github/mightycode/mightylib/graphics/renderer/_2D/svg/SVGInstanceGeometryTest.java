@@ -580,6 +580,22 @@ class SVGInstanceGeometryTest {
         assertTrue(ceiling.allows(other, 20));
     }
 
+    // The instance of a geometry made for three pixels per virtual pixel has its non-scaling strokes three times wider
+    @Test
+    void anInstanceHasTheScaleOfItsGeometry() {
+        SVGDocument document = SVGTestAccess.readBody("<clipPath id='k'><rect width='50' height='100'/></clipPath>"
+                + "<path id='p' d='M10 50 H90' stroke='black' stroke-width='4' fill='none'"
+                + " vector-effect='non-scaling-stroke' clip-path='url(#k)'/>");
+        states.get("p").setTrim(0, 0.9f);
+        float[] heights = new float[2];
+        for (int i = 0; i < 2; ++i) {
+            SVGInstanceGeometry built = build(builder.build(document, 0, 1 + 2 * i, null, null, "test"));
+            heights[i] = built.maxY() - built.minY();
+        }
+        // Widths of 4 and 12 pixels of the level, the outline half a pixel in on each side
+        assertEquals((3 * 4 - 1) / (4f - 1), heights[1] / heights[0], 0.01f, heights[0] + " then " + heights[1]);
+    }
+
     // On a region, the instance is cropped where its handles show it: a circle moved by 100, seen on its right edge
     @Test
     void anInstanceOnARegionIsCroppedWhereItsHandlesShowIt() {
@@ -587,7 +603,7 @@ class SVGInstanceGeometryTest {
                 + " stroke='black' stroke-width='2' stroke-linejoin='round'/>");
         SVGGeometry reference = builder.build(document, 0, "test");
         SVGGeometry whole = builder.build(document, 8, "test");
-        SVGGeometry region = builder.build(document, 8, new PathCrop(189, 49, 191, 51), reference, "test");
+        SVGGeometry region = builder.build(document, 8, 1, new PathCrop(189, 49, 191, 51), reference, "test");
         states.get("c").setPosition(100, 0).setTrim(0, 0.99f);
         int onWhole = build(whole).vertexCount();
         SVGInstanceGeometry cropped = build(region);
@@ -613,7 +629,7 @@ class SVGInstanceGeometryTest {
         SVGDocument document = SVGTestAccess.readBody("<circle id='c' cx='50' cy='50' r='40' fill='red'/>"
                 + "<rect width='5' height='5'/>");
         SVGGeometry whole = builder.build(document, 4, "test");
-        SVGGeometry region = builder.build(document, 4, new PathCrop(80, 40, 100, 60), whole, "test");
+        SVGGeometry region = builder.build(document, 4, 1, new PathCrop(80, 40, 100, 60), whole, "test");
         SVGElementState c = states.get("c").setPosition(10, 0);
         states.update(whole, null);
         assertEquals(0, states.overrides().instanceCount());

@@ -12,7 +12,8 @@ import java.util.Arrays;
  * numbers: drawn with the same table), and the runs of consecutive elements it replaces. A run hides the indices
  * [sharedFirstIndex, sharedEndIndex) of the range of the level and draws [firstIndex, endIndex) of its own indices
  * instead, in the order of the document. Its box is in the user units of the root once the handles applied (the
- * composed transformation of each element), its margin in pixels like the one of the level.
+ * composed transformation of each element), its margin in pixels like the one of the level, for the same pixels per
+ * virtual pixel.
  * Reused by its renderer from one build to the next: allocates only when its buffers grow. Main thread.
  */
 public final class SVGInstanceGeometry {

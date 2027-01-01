@@ -95,9 +95,11 @@ public final class DrawBatch2D {
     // Set while the batch is started: from its first draw (or state) to its flush
     private IBatchTarget target;
     private BatchStateTable table;
-    // Size of the viewport of the context when the batch started (margins in pixels of the view culling)
+    // Size of the viewport of the context when the batch started (margins in pixels of the view culling), and its
+    // pixels per virtual pixel
     private int viewportWidth;
     private int viewportHeight;
+    private int viewportScale = 1;
 
     // Vertices of every format: those of a draw start on a multiple of the size of its vertex (its index base)
     private ByteBuffer vertices = BufferUtils.createByteBuffer(256 * VERTEX_BYTES);
@@ -323,6 +325,7 @@ public final class DrawBatch2D {
         table = newTarget.table();
         viewportWidth = newTarget.viewportWidth();
         viewportHeight = newTarget.viewportHeight();
+        viewportScale = newTarget.viewportScale();
         table.batchStarted();
     }
 
@@ -1011,6 +1014,7 @@ public final class DrawBatch2D {
         if (table == null || !table.isCurrent(state))
             return cullBounds;
 
+        cullBounds.pixelScale(viewportScale);
         int camera = BatchStateTable.cameraOf(state);
         if (table.hasViewBox(camera) && viewportWidth > 0 && viewportHeight > 0) {
             float clipX = 2f / viewportWidth, clipY = 2f / viewportHeight;

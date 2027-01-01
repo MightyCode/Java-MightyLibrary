@@ -153,7 +153,7 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
     /** The next draws go to the surface, the viewport is the whole of it. */
     public void bindFrameBuff(){
         frameBuffer.bindFrameBuffer();
-        GLContext.setViewport(0, 0, frameBuffer.getWidth(), frameBuffer.getHeight());
+        GLContext.setViewport(0, 0, frameBuffer.getWidth(), frameBuffer.getHeight(), surfaceScale);
     }
 
 

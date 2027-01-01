@@ -29,4 +29,11 @@ public final class ScreenPixels {
         float worldPerPixel = 1f / (float) Math.sqrt(Math.max(smallest, 1e-12f));
         return Float.isFinite(worldPerPixel) ? worldPerPixel : 1f;
     }
+
+    // Pixels of the current viewport per virtual pixel (mlPixelScale of the shaders): what a width in virtual pixels is
+    // multiplied by; 1 without context
+    public static int PerVirtualPixel() {
+        GLContext context = GLContext.currentOrNull();
+        return context == null ? 1 : context.viewportScale();
+    }
 }

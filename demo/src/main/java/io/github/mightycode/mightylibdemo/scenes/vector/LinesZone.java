@@ -16,7 +16,7 @@ import java.util.List;
 
 /**
  * Lines and polygons: a zigzag per join (row: miter, round, bevel) and cap (column: butt, round, square), a closed half
- * transparent star, a line of one screen pixel at every zoom, a filled and an open arrow, a concave polygon with a
+ * transparent star, a line of one virtual pixel at every zoom, a filled and an open arrow, a concave polygon with a
  * stroke and a textured one.
  */
 public final class LinesZone {
@@ -97,10 +97,10 @@ public final class LinesZone {
         textured.setMainTextureChannel("painting");
         style.stroke(textured, 3f, 1f, VectorStyle.STROKE);
 
-        // One pixel of the screen at every zoom, whatever the unit of the other strokes: drawn last
+        // One virtual pixel at every zoom, whatever the unit of the other strokes: drawn last
         PolylineRenderer line = new PolylineRenderer();
         line.setPoints(List.of(new Vector2f(-50, 30), new Vector2f(0, -30), new Vector2f(50, 30)));
-        line.setStrokeUnit(EStrokeUnit.SCREEN_PIXELS);
+        line.setStrokeUnit(EStrokeUnit.VIRTUAL_PIXELS);
         line.setStrokeWidth(1f);
         line.setStrokeColor(VectorStyle.STROKE);
         hairline = add(line, 4, 0);

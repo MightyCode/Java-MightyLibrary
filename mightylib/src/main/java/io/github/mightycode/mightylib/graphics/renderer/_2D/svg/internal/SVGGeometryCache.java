@@ -3,8 +3,12 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 import io.github.mightycode.mightylib.graphics.path.PathCrop;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
+import io.github.mightycode.mightylib.resources.svg.ESVGAnimatedAttribute;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
+import io.github.mightycode.mightylib.resources.svg.SVGGroup;
+import io.github.mightycode.mightylib.resources.svg.SVGNode;
+import io.github.mightycode.mightylib.resources.svg.SVGStyle;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayList;
@@ -38,6 +42,11 @@ import java.util.concurrent.Executor;
  * fallback level asked is built first. Until the region is built, the previous region of the renderer is drawn, else
  * the nearest level built.
  *
+ * A level or a region is made for a number of pixels per virtual pixel (the scale of the surface it is drawn on), part
+ * of its key: the width of a non-scaling stroke (vector-effect) is in virtual pixels. A file without such a stroke is
+ * the same for every scale: always asked at 1 (Entry.pixelScale), so shared. When the scale changes, what is built for
+ * the former one is drawn until the new one is built.
+ *
  * It also builds the instance geometries of the renderers (SVGInstanceGeometry: the elements their handles change), on
  * the main thread with one builder of its own, and sends each one in a range of its own that the renderer gives back
  * (buildInstance, releaseInstance); counted apart from the budget: ranges, bytes, builds and their time by frame.
@@ -50,6 +59,8 @@ public final class SVGGeometryCache {
     private static final byte FAILED = 2;
     // The exponent of the cells of a slot that holds a level of the whole document
     private static final int WHOLE = Integer.MIN_VALUE;
+    // Any scale of a slot (nearestBuilt)
+    private static final int ANY_SCALE = 0;
 
     private final Executor workers;
     private final Executor mainThread;
@@ -100,7 +111,7 @@ public final class SVGGeometryCache {
 
     // How a level (crop null) or a region (cropped, its reference a level built) is built, on a worker
     interface IBuild {
-        SVGGeometry build(SVGGeometryBuilder builder, SVGDocument document, int level, PathCrop crop,
+        SVGGeometry build(SVGGeometryBuilder builder, SVGDocument document, int level, int pixelScale, PathCrop crop,
                           SVGGeometry reference, String name);
     }
 
@@ -317,13 +328,14 @@ public final class SVGGeometryCache {
         return new ArrayList<>(entries.values());
     }
 
-    private void request(Entry entry, int level) {
-        request(entry, level, WHOLE, 0L, null, null);
+    private void request(Entry entry, int level, int scale) {
+        request(entry, level, scale, WHOLE, 0L, null, null);
     }
 
     // A level (exponent WHOLE) or a region (its crop, its own copy, and its reference) built on a worker
-    private void request(Entry entry, int level, int exponent, long cell, PathCrop crop, SVGGeometry reference) {
-        entry.add(level, exponent, cell, crop);
+    private void request(Entry entry, int level, int scale, int exponent, long cell, PathCrop crop,
+                         SVGGeometry reference) {
+        entry.add(level, scale, exponent, cell, crop);
         ++pendingBuilds;
         SVGDocument document = entry.document;
         String name = entry.name();
@@ -334,7 +346,7 @@ public final class SVGGeometryCache {
             SVGGeometry geometry = null;
             Throwable failure = null;
             try {
-                geometry = build.build(builder, document, level, crop, reference, name);
+                geometry = build.build(builder, document, level, scale, crop, reference, name);
             } catch (RuntimeException | Error e) {
                 failure = e;
             }
@@ -344,23 +356,25 @@ public final class SVGGeometryCache {
             // Always published, a failure included: the level never stays building (the test kit waits for it)
             SVGGeometry built = geometry;
             Throwable failed = failure;
-            mainThread.execute(() -> publish(entry, level, exponent, cell, built, failed));
+            mainThread.execute(() -> publish(entry, level, scale, exponent, cell, built, failed));
             // The Error goes on to the workers, which report it
             if (failure instanceof Error)
                 throw (Error) failure;
         });
     }
 
-    private void publish(Entry entry, int level, int exponent, long cell, SVGGeometry geometry, Throwable failure) {
+    private void publish(Entry entry, int level, int scale, int exponent, long cell, SVGGeometry geometry,
+                         Throwable failure) {
         --pendingBuilds;
         if (closed || entry.dropped)
             return;
-        int slot = entry.find(level, exponent, cell);
+        int slot = entry.find(level, scale, exponent, cell);
         if (slot < 0)
             return;
 
-        String what = exponent == WHOLE ? "geometry at the level of detail " + level
-                : "region " + entry.crops[slot] + " at the level of detail " + level;
+        String what = (exponent == WHOLE ? "geometry at the level of detail "
+                : "region " + entry.crops[slot] + " at the level of detail ") + level
+                + (scale == 1 ? "" : " for " + scale + " pixels per virtual pixel");
         if (failure != null) {
             entry.states[slot] = FAILED;
             ++totalFailures;
@@ -468,20 +482,40 @@ public final class SVGGeometryCache {
         entry.dropped = true;
     }
 
-    /*
-     * The levels of one document of a data. A renderer keeps its entry while isCurrent(), so that a draw needs no
-     * look-up in the map.
-     */
+    // True when a shape under the node has a stroke whose width does not follow its scale
+    private static boolean HasNonScalingStroke(SVGNode node) {
+        if (node instanceof SVGGroup) {
+            for (SVGNode child : ((SVGGroup) node).children()) {
+                if (HasNonScalingStroke(child))
+                    return true;
+            }
+            return false;
+        }
+        SVGStyle style = node.style();
+        // Painted and wide, by the file or by its animations
+        return style.nonScalingStroke()
+                && (style.strokeWidth() > 0f
+                        || SVGTimeline.AnimatedSource(node, ESVGAnimatedAttribute.STROKE_WIDTH) != null)
+                && (!style.stroke().isNone()
+                        || SVGTimeline.AnimatedSource(node, ESVGAnimatedAttribute.STROKE) != null);
+    }
+
     // True when the region holds the whole view (both in user units of the root)
     private static boolean Covers(PathCrop region, PathCrop view) {
         return region != null && region.minX() <= view.minX() && region.minY() <= view.minY()
                 && region.maxX() >= view.maxX() && region.maxY() >= view.maxY();
     }
 
+    /*
+     * The levels of one document of a data. A renderer keeps its entry while isCurrent(), so that a draw needs no
+     * look-up in the map.
+     */
     public final class Entry {
         private final SVGData data;
         private final SVGDocument document;
         private int[] levels = new int[4];
+        // By slot: the pixels per virtual pixel it is made for (pixelScale)
+        private int[] scales = new int[4];
         // By slot: WHOLE for a level of the whole document, else the exponent of the cells of the region, its cell
         // (x in the high 32 bits, y in the low ones) and its crop in user units of the root
         private int[] exponents = new int[4];
@@ -494,6 +528,8 @@ public final class SVGGeometryCache {
         private byte[] states = new byte[4];
         private int count;
         private boolean dropped;
+        // The document has a stroke whose width is in virtual pixels
+        private final boolean scaled;
         // Built at its first use, shared by the renderers of the document
         private SVGTimeline timeline;
         // The largest absolute coordinate of the document in user units of the root: its viewBox, then the box of
@@ -503,6 +539,7 @@ public final class SVGGeometryCache {
         Entry(SVGData data, SVGDocument document) {
             this.data = data;
             this.document = document;
+            scaled = HasNonScalingStroke(document.root());
             extent = Math.max(Math.max(Math.abs(document.viewBoxX()),
                             Math.abs(document.viewBoxX() + document.viewBoxWidth())),
                     Math.max(Math.abs(document.viewBoxY()), Math.abs(document.viewBoxY() + document.viewBoxHeight())));
@@ -537,33 +574,39 @@ public final class SVGGeometryCache {
         }
 
         /*
-         * The geometry to draw now for the level: the level itself once built, else the nearest level built (the finer
-         * one between two as near), else null; the level is asked when missing. Marks what it returns as drawn during
-         * this frame.
+         * The scale its geometries are made for on a surface of these pixels per virtual pixel: 1 for a document
+         * without non-scaling stroke, the same for every surface. Applied by every method below that takes one.
          */
-        public SVGGeometry draw(int level) {
-            return draw(level, PathDetail.MAX_LEVEL);
+        public int pixelScale(int pixelsPerVirtualPixel) {
+            return scaled ? pixelsPerVirtualPixel : 1;
         }
 
         /*
-         * As draw(level) for a level at most the ceiling, but while it builds the nearest level built at most the
-         * ceiling is drawn first (a renderer whose instance geometry failed at a finer level), any level built when
-         * none is
+         * The geometry to draw now for the level on a surface of pixelsPerVirtualPixel: the level itself once built,
+         * else the nearest level built (the finer one between two as near), else null; the level is asked when
+         * missing. While it builds, a level at most the ceiling is drawn first (a renderer whose instance geometry
+         * failed at a finer level), then any; the levels built for another scale after those of its own. Marks what it
+         * returns as drawn during this frame.
          */
-        public SVGGeometry draw(int level, int ceiling) {
+        public SVGGeometry draw(int level, int ceiling, int pixelsPerVirtualPixel) {
             if (dropped)
                 return null;
-            int exact = find(level, WHOLE, 0L);
+            int scale = pixelScale(pixelsPerVirtualPixel);
+            int exact = find(level, scale, WHOLE, 0L);
             if (exact < 0 && !closed)
-                request(this, level);
+                request(this, level, scale);
             else if (exact >= 0 && states[exact] == BUILT) {
                 lastFrames[exact] = frame;
                 return geometries[exact];
             }
 
-            int nearest = nearestBuilt(level, ceiling);
+            int nearest = nearestBuilt(level, ceiling, scale);
             if (nearest < 0)
-                nearest = nearestBuilt(level, PathDetail.MAX_LEVEL);
+                nearest = nearestBuilt(level, PathDetail.MAX_LEVEL, scale);
+            if (nearest < 0)
+                nearest = nearestBuilt(level, ceiling, ANY_SCALE);
+            if (nearest < 0)
+                nearest = nearestBuilt(level, PathDetail.MAX_LEVEL, ANY_SCALE);
             if (nearest < 0)
                 return null;
             lastFrames[nearest] = frame;
@@ -573,48 +616,55 @@ public final class SVGGeometryCache {
 
         /*
          * The level built nearest to the level (at most the ceiling, else any), without asking it: for a renderer that
-         * sees nothing of the document (culled); the level is asked only when none is built
+         * sees nothing of the document (culled); the level is asked only when none is built for the scale of the
+         * surface (the strokes in virtual pixels give the reach by which it is culled)
          */
-        public SVGGeometry drawBuilt(int level, int ceiling) {
+        public SVGGeometry drawBuilt(int level, int ceiling, int pixelsPerVirtualPixel) {
             if (dropped)
                 return null;
-            int nearest = nearestBuilt(level, ceiling);
+            int scale = pixelScale(pixelsPerVirtualPixel);
+            int nearest = nearestBuilt(level, ceiling, scale);
             if (nearest < 0)
-                nearest = nearestBuilt(level, PathDetail.MAX_LEVEL);
+                nearest = nearestBuilt(level, PathDetail.MAX_LEVEL, scale);
             if (nearest < 0)
-                return draw(level, ceiling);
+                return draw(level, ceiling, pixelsPerVirtualPixel);
             lastFrames[nearest] = frame;
             return geometries[nearest];
         }
 
         // Asks the level without drawing it (a renderer prepared before its first draw)
-        public void prepare(int level) {
-            if (!dropped && !closed && find(level, WHOLE, 0L) < 0)
-                request(this, level);
+        public void prepare(int level, int pixelsPerVirtualPixel) {
+            int scale = pixelScale(pixelsPerVirtualPixel);
+            if (!dropped && !closed && find(level, scale, WHOLE, 0L) < 0)
+                request(this, level, scale);
         }
 
         /*
          * The geometry to draw now for a region: the level cropped to crop (user units of the root), the 3 x 3 cells of
          * 2^exponent units around the cell (cellX, cellY). Once built, the region itself; else, asked when missing
-         * (once a level of the whole document is built to be its reference, the fallback level asked first while none
-         * is), the previous region of the renderer while the cache holds it and it covers view (the box of the view,
-         * user units of the root), else draw(fallback, ceiling). Marks what it returns as drawn during this frame.
+         * (once a level of the whole document is built for the same scale to be its reference, the fallback level asked
+         * first while none is), the previous region of the renderer while the cache holds it and it covers view (the
+         * box of the view, user units of the root), else draw(fallback, ceiling). Marks what it returns as drawn during
+         * this frame.
          */
         public SVGGeometry drawRegion(int level, int exponent, int cellX, int cellY, PathCrop crop, PathCrop view,
-                                      int fallback, int ceiling, SVGGeometry previous) {
+                                      int fallback, int ceiling, int pixelsPerVirtualPixel, SVGGeometry previous) {
             if (dropped)
                 return null;
+            int scale = pixelScale(pixelsPerVirtualPixel);
             long cell = ((long) cellX << 32) | (cellY & 0xFFFFFFFFL);
-            int exact = find(level, exponent, cell);
+            int exact = find(level, scale, exponent, cell);
             if (exact >= 0 && states[exact] == BUILT) {
                 lastFrames[exact] = frame;
                 return geometries[exact];
             }
             if (exact < 0 && !closed) {
-                int reference = nearestBuilt(fallback, PathDetail.MAX_LEVEL);
+                int reference = nearestBuilt(fallback, PathDetail.MAX_LEVEL, scale);
                 if (reference >= 0)
-                    request(this, level, exponent, cell, new PathCrop().set(crop),
+                    request(this, level, scale, exponent, cell, new PathCrop().set(crop),
                             geometries[reference]);
+                else
+                    prepare(fallback, pixelsPerVirtualPixel);
             }
             // A previous region that does not cover the view (a cell beside, a coarser cell when zoomed out) would
             // leave a band of the view empty: the fallback level covers it all
@@ -627,12 +677,13 @@ public final class SVGGeometryCache {
                     }
                 }
             }
-            return draw(fallback, ceiling);
+            return draw(fallback, ceiling, pixelsPerVirtualPixel);
         }
 
-        // The state of a region ("built", "building", "failed"), null when not asked
+        // The state of a region ("built", "building", "failed"), null when not asked; on a surface of one pixel per
+        // virtual pixel
         public String regionState(int level, int exponent, int cellX, int cellY) {
-            int slot = find(level, exponent, ((long) cellX << 32) | (cellY & 0xFFFFFFFFL));
+            int slot = find(level, 1, exponent, ((long) cellX << 32) | (cellY & 0xFFFFFFFFL));
             if (slot < 0)
                 return null;
             return states[slot] == BUILT ? "built" : states[slot] == BUILDING ? "building" : "failed";
@@ -650,7 +701,7 @@ public final class SVGGeometryCache {
 
         // At least one level is built: something can be drawn
         public boolean isReady() {
-            return nearestBuilt(0, PathDetail.MAX_LEVEL) >= 0;
+            return nearestBuilt(0, PathDetail.MAX_LEVEL, ANY_SCALE) >= 0;
         }
 
         /*
@@ -663,18 +714,28 @@ public final class SVGGeometryCache {
 
         /*
          * The box of the document in user units of the root at out[0..3]: the box of a level built (nearly the same
-         * at every level: SVGImageAim), its viewBox before any
+         * at every level: SVGImageAim) for the scale of the surface (a clipped non-scaling stroke is as many times
+         * wider), else for another one, its viewBox before any
          */
-        public void box(float[] out) {
+        public void box(int pixelsPerVirtualPixel, float[] out) {
+            int scale = pixelScale(pixelsPerVirtualPixel);
+            SVGGeometry boxed = null;
             for (int slot = 0; slot < count; ++slot) {
-                if (states[slot] == BUILT && exponents[slot] == WHOLE && geometries[slot].hasBox()) {
-                    SVGGeometry geometry = geometries[slot];
-                    out[0] = geometry.minX();
-                    out[1] = geometry.minY();
-                    out[2] = geometry.maxX();
-                    out[3] = geometry.maxY();
-                    return;
+                if (states[slot] != BUILT || exponents[slot] != WHOLE || !geometries[slot].hasBox())
+                    continue;
+                if (scales[slot] == scale) {
+                    boxed = geometries[slot];
+                    break;
                 }
+                if (boxed == null)
+                    boxed = geometries[slot];
+            }
+            if (boxed != null) {
+                out[0] = boxed.minX();
+                out[1] = boxed.minY();
+                out[2] = boxed.maxX();
+                out[3] = boxed.maxY();
+                return;
             }
             out[0] = document.viewBoxX();
             out[1] = document.viewBoxY();
@@ -693,16 +754,26 @@ public final class SVGGeometryCache {
         }
 
         public boolean isBuilt(int level) {
-            int slot = find(level, WHOLE, 0L);
-            return slot >= 0 && states[slot] == BUILT;
+            return built(level, 1) != null;
         }
 
-        // The levels of the whole document known (built, building or failed), sorted
-        public int[] levels() {
+        // The scales (pixelScale) of the levels of the whole document known, sorted
+        public int[] pixelScales() {
             int[] sorted = new int[count];
             int known = 0;
             for (int slot = 0; slot < count; ++slot) {
                 if (exponents[slot] == WHOLE)
+                    sorted[known++] = scales[slot];
+            }
+            return Arrays.stream(sorted, 0, known).distinct().sorted().toArray();
+        }
+
+        // The levels of the whole document known (built, building or failed) for a scale, sorted
+        public int[] levels(int pixelScale) {
+            int[] sorted = new int[count];
+            int known = 0;
+            for (int slot = 0; slot < count; ++slot) {
+                if (exponents[slot] == WHOLE && scales[slot] == pixelScale)
                     sorted[known++] = levels[slot];
             }
             sorted = Arrays.copyOf(sorted, known);
@@ -710,9 +781,9 @@ public final class SVGGeometryCache {
             return sorted;
         }
 
-        // "built", "building" or "failed"; null for a level not asked
-        public String state(int level) {
-            int slot = find(level, WHOLE, 0L);
+        // "built", "building" or "failed"; null for a level not asked for this scale
+        public String state(int level, int pixelScale) {
+            int slot = find(level, pixelScale, WHOLE, 0L);
             if (slot < 0)
                 return null;
             return states[slot] == BUILT ? "built" : states[slot] == BUILDING ? "building" : "failed";
@@ -731,9 +802,9 @@ public final class SVGGeometryCache {
             return null;
         }
 
-        // The geometry built at the level, null when none
-        public SVGGeometry built(int level) {
-            int slot = find(level, WHOLE, 0L);
+        // The geometry built at the level for a surface of these pixels per virtual pixel, null when none
+        public SVGGeometry built(int level, int pixelsPerVirtualPixel) {
+            int slot = find(level, pixelScale(pixelsPerVirtualPixel), WHOLE, 0L);
             return slot >= 0 && states[slot] == BUILT ? geometries[slot] : null;
         }
 
@@ -746,12 +817,14 @@ public final class SVGGeometryCache {
             return total;
         }
 
-        // The nearest level built at most the ceiling, the finer one between two as near; -1 when none
-        private int nearestBuilt(int level, int ceiling) {
+        // The nearest level built for the scale (ANY_SCALE: for any) at most the ceiling, the finer one between two as
+        // near; -1 when none
+        private int nearestBuilt(int level, int ceiling, int scale) {
             int best = -1;
             long bestDistance = Long.MAX_VALUE;
             for (int slot = 0; slot < count; ++slot) {
-                if (states[slot] != BUILT || exponents[slot] != WHOLE || levels[slot] > ceiling)
+                if (states[slot] != BUILT || exponents[slot] != WHOLE || levels[slot] > ceiling
+                        || (scale != ANY_SCALE && scales[slot] != scale))
                     continue;
                 long distance = Math.abs((long) levels[slot] - level);
                 if (distance < bestDistance || (distance == bestDistance && levels[slot] > levels[best])) {
@@ -762,18 +835,20 @@ public final class SVGGeometryCache {
             return best;
         }
 
-        private int find(int level, int exponent, long cell) {
+        private int find(int level, int scale, int exponent, long cell) {
             for (int slot = 0; slot < count; ++slot) {
-                if (levels[slot] == level && exponents[slot] == exponent && cells[slot] == cell)
+                if (levels[slot] == level && scales[slot] == scale && exponents[slot] == exponent
+                        && cells[slot] == cell)
                     return slot;
             }
             return -1;
         }
 
-        private void add(int level, int exponent, long cell, PathCrop crop) {
+        private void add(int level, int scale, int exponent, long cell, PathCrop crop) {
             if (count == levels.length) {
                 int capacity = count * 2;
                 levels = Arrays.copyOf(levels, capacity);
+                scales = Arrays.copyOf(scales, capacity);
                 exponents = Arrays.copyOf(exponents, capacity);
                 cells = Arrays.copyOf(cells, capacity);
                 crops = Arrays.copyOf(crops, capacity);
@@ -783,6 +858,7 @@ public final class SVGGeometryCache {
                 states = Arrays.copyOf(states, capacity);
             }
             levels[count] = level;
+            scales[count] = scale;
             exponents[count] = exponent;
             cells[count] = cell;
             crops[count] = crop;
@@ -796,6 +872,7 @@ public final class SVGGeometryCache {
         private void remove(int slot) {
             --count;
             levels[slot] = levels[count];
+            scales[slot] = scales[count];
             exponents[slot] = exponents[count];
             cells[slot] = cells[count];
             crops[slot] = crops[count];

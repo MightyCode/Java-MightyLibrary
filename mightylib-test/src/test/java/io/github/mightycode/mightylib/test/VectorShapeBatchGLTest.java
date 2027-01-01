@@ -106,7 +106,7 @@ class VectorShapeBatchGLTest {
             shape.setStrokeWidth(i % 3 == 0 ? 0 : 3 + i);
             shape.setStrokeColor(new Color4f(1f, 0.3f, 0.1f * i, 1f));
             shape.setStrokeAlignment(ALIGNMENTS[i % ALIGNMENTS.length]);
-            shape.setStrokeUnit(i % 2 == 0 ? EStrokeUnit.WORLD : EStrokeUnit.SCREEN_PIXELS);
+            shape.setStrokeUnit(i % 2 == 0 ? EStrokeUnit.WORLD : EStrokeUnit.VIRTUAL_PIXELS);
         }
 
         // Textured (tinted), a part of the texture; sharp edges
@@ -134,7 +134,7 @@ class VectorShapeBatchGLTest {
             round.addPoint(new Vector2f(i * 18, i * 6));
         round.setPosition(new Vector2f(420, 560));
         round.setStrokeWidth(1.5f);
-        round.setStrokeUnit(EStrokeUnit.SCREEN_PIXELS);
+        round.setStrokeUnit(EStrokeUnit.VIRTUAL_PIXELS);
         round.setStrokeAlignment(EStrokeAlignment.OUTER);
         shapes.add(round);
         return shapes;
@@ -258,7 +258,7 @@ class VectorShapeBatchGLTest {
                     shape.setStrokeWidth(i % 3 == 0 ? 0 : 2 + i % 4);
                     shape.setStrokeColor(new Color4f(1f, 0.25f, 0.04f * i, 1f));
                     shape.setStrokeAlignment(ALIGNMENTS[i % ALIGNMENTS.length]);
-                    shape.setStrokeUnit(i % 2 == 0 ? EStrokeUnit.WORLD : EStrokeUnit.SCREEN_PIXELS);
+                    shape.setStrokeUnit(i % 2 == 0 ? EStrokeUnit.WORLD : EStrokeUnit.VIRTUAL_PIXELS);
                     shape.setAntialiasing(i % 5 != 2);
                     shapes.add(shape);
                 }
@@ -375,7 +375,7 @@ class VectorShapeBatchGLTest {
             line.setPosition(new Vector2f(60 + (i % 3) * 230, 60 + (i / 3) * 140));
             line.setRotationZ(0.2f * i);
             line.setStrokeWidth(4 + i * 2);
-            line.setStrokeUnit(i % 2 == 0 ? EStrokeUnit.WORLD : EStrokeUnit.SCREEN_PIXELS);
+            line.setStrokeUnit(i % 2 == 0 ? EStrokeUnit.WORLD : EStrokeUnit.VIRTUAL_PIXELS);
             line.setStrokeColor(new Color4f(0.15f * i, 0.8f, 1f - 0.1f * i, i == 2 ? 0.5f : 1f));
             line.setAntialiasing(i != 4);
             shapes.add(line);
@@ -409,7 +409,7 @@ class VectorShapeBatchGLTest {
             shapes.add(polygon);
         }
 
-        // Dashes: a polyline in screen pixels with round caps and an offset, an arrow and a polygon outline in world
+        // Dashes: a polyline in virtual pixels with round caps and an offset, an arrow and a polygon outline in world
         // units
         List<Vector2f> zigzag = new ArrayList<>();
         for (int p = 0; p < 6; ++p)
@@ -419,7 +419,7 @@ class VectorShapeBatchGLTest {
         dashed.setDashOffset(5);
         dashed.setPosition(new Vector2f(60, 470));
         dashed.setStrokeWidth(5);
-        dashed.setStrokeUnit(EStrokeUnit.SCREEN_PIXELS);
+        dashed.setStrokeUnit(EStrokeUnit.VIRTUAL_PIXELS);
         dashed.setStrokeColor(new Color4f(0.2f, 0.9f, 0.4f, 1f));
         shapes.add(dashed);
         ArrowRenderer dashedArrow = new ArrowRenderer().setLine(new Vector2f(0, 0), new Vector2f(140, -30))
@@ -456,7 +456,7 @@ class VectorShapeBatchGLTest {
         wave.setPosition(new Vector2f(500, 250));
         wave.setColorMode(new Color4f(0f, 0f, 0f, 0f));
         wave.setStrokeWidth(3);
-        wave.setStrokeUnit(EStrokeUnit.SCREEN_PIXELS);
+        wave.setStrokeUnit(EStrokeUnit.VIRTUAL_PIXELS);
         wave.setStrokeColor(new Color4f(0.9f, 0.3f, 0.9f, 1f));
         shapes.add(wave);
 
@@ -605,7 +605,7 @@ class VectorShapeBatchGLTest {
                 Runnable drawing = () -> shapes.forEach(VectorShape2DRenderer::display);
                 capture.assertEveryModeDrawsTheSame(drawing);
 
-                // Zoomed in: the widths in screen pixels stay, the others grow
+                // Zoomed in: the widths in virtual pixels stay, the others grow
                 Camera2D camera = scene.camera2D();
                 camera.setZoomLevel(1.7f);
                 capture.assertEveryModeDrawsTheSame(drawing);

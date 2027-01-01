@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.TestFiles;
+import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
@@ -156,11 +157,11 @@ class SVGGenComTest {
         Queue<Runnable> tasks = new ArrayDeque<>();
         SVGGeometryCache cache = new SVGGeometryCache(tasks::add, tasks::add);
         SVGGeometryCache.Entry entry = cache.entry(resources.getResource(SVGData.class, "badge"));
-        entry.draw(0);
-        entry.draw(2);
+        entry.draw(0, PathDetail.MAX_LEVEL, 1);
+        entry.draw(2, PathDetail.MAX_LEVEL, 1);
         while (!tasks.isEmpty())
             tasks.remove().run();
-        entry.draw(4);
+        entry.draw(4, PathDetail.MAX_LEVEL, 1);
 
         CommandResult result = execute(resources, cache, "svg cache");
         assertTrue(result.isSuccess(), result.getMessage());

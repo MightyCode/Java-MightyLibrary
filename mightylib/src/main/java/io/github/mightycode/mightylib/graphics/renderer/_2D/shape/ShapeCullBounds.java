@@ -5,8 +5,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds
 /*
  * The boxes of the vector shapes for the view culling, without GL: the quads their vertex shaders place
  * (utils/shape2DVertex.glsl, utils/stroke2DVertex.glsl), in the space of their model, so that the model matrix turns
- * them like the shader does. The size of a pixel is the one of the shaders (ViewCullBounds.worldPerPixel): without it,
- * no box.
+ * them like the shader does. The size of a pixel is the one of the shaders (ViewCullBounds.worldPerPixel, and
+ * pixelsPerVirtualPixel for a stroke in virtual pixels): without it, no box.
  */
 final class ShapeCullBounds {
     // The shaders divide by the size, at least this
@@ -24,7 +24,7 @@ final class ShapeCullBounds {
         if (!IsPixelSize(worldPerPixel))
             return false;
 
-        float margin = stroke.quadMargin(worldPerPixel, antialiasing, extraMargin);
+        float margin = stroke.quadMargin(worldPerPixel, out.pixelsPerVirtualPixel(), antialiasing, extraMargin);
         float centerX = 0.5f - referenceX, centerY = 0.5f - referenceY;
         float halfX = 0.5f + margin / Math.max(Math.abs(sizeX), SMALLEST_SIZE);
         float halfY = 0.5f + margin / Math.max(Math.abs(sizeY), SMALLEST_SIZE);
@@ -42,7 +42,8 @@ final class ShapeCullBounds {
         if (!IsPixelSize(localPerPixel))
             return false;
 
-        float margin = 0.5f * Math.abs(pointSize) + stroke.quadMargin(localPerPixel, antialiasing, extraMargin);
+        float margin = 0.5f * Math.abs(pointSize)
+                + stroke.quadMargin(localPerPixel, out.pixelsPerVirtualPixel(), antialiasing, extraMargin);
         out.local(centers[0] - margin, centers[1] - margin, centers[2] + margin, centers[3] + margin);
         return true;
     }
@@ -59,7 +60,7 @@ final class ShapeCullBounds {
             return false;
 
         float fringe = antialiasing ? worldPerPixel : 0f;
-        float halfWidth = 0.5f * stroke.worldWidth(worldPerPixel);
+        float halfWidth = 0.5f * stroke.worldWidth(worldPerPixel, out.pixelsPerVirtualPixel());
         float margin = longestExtrusion * (halfWidth + fringe) + longestFringe * fringe;
         float safeX = Math.copySign(Math.max(Math.abs(sizeX), SMALLEST_SIZE), sizeX);
         float safeY = Math.copySign(Math.max(Math.abs(sizeY), SMALLEST_SIZE), sizeY);

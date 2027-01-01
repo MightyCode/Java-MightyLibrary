@@ -236,7 +236,7 @@ class ViewCullingGLTest {
             circle.setSizePix(40, 40);
             circle.setPosition(new Vector2f(screen.x + (i == 0 ? 3 : 8), screen.y * 0.5f));
             circle.setStrokeWidth(6);
-            circle.setStrokeUnit(EStrokeUnit.SCREEN_PIXELS);
+            circle.setStrokeUnit(EStrokeUnit.VIRTUAL_PIXELS);
             circle.setStrokeAlignment(EStrokeAlignment.OUTER);
             circle.setStrokeColor(new Color4f(1f, 1f, 0.2f, 1f));
             shapes.add(circle);

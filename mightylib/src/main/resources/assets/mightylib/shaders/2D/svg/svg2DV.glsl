@@ -10,7 +10,7 @@ layout (location = 0) in vec2 aBase;
 layout (location = 1) in vec4 aExtrusion;
 layout (location = 2) in vec4 aCoverage;
 // Kind (0 fill, 1 fringe of a fill, 2 stroke, 3 fringe of a stroke turned into a fill), paint (0 the fill, 1 the
-// stroke with a width in the units of the shape, 2 the stroke with a width in screen pixels)
+// stroke with a width in the units of the shape, 2 the stroke with a width in virtual pixels)
 layout (location = 3) in vec2 aPaint;
 // Stroke width
 layout (location = 4) in float aWidth;

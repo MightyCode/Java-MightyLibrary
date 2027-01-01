@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.Cuto
 import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.IViewCutout;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
+import io.github.mightycode.mightylib.graphics.renderer.internal.PixelScaleValue;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
@@ -59,6 +60,7 @@ final class MaterialBatchPart implements IBatchMaterial {
     private final ShaderValue glowValue = new ShaderValue(ShaderUniforms.GLOW, Float.class, 0f);
     private final Vector2f viewportSize = new Vector2f();
     private final ShaderValue viewport = new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class, viewportSize);
+    private final PixelScaleValue pixelScale = new PixelScaleValue();
 
     MaterialBatchPart(Batches2D batches, Shader shader, BatchFormat format, Shader instancedShader,
                       BatchFormat instancedFormat, IRenderTextureBindable mainTexture,
@@ -180,6 +182,8 @@ final class MaterialBatchPart implements IBatchMaterial {
         if (context != null) {
             viewportSize.set(context.viewportWidth(), context.viewportHeight());
             SendIfPresent(program, viewport);
+            pixelScale.set(context.viewportScale());
+            SendIfPresent(program, pixelScale.uniform());
         }
     }
 

@@ -52,19 +52,20 @@ final class ShapeStroke {
         this.unit = unit;
     }
 
-    // The width in world units, worldPerPixel being the size of a pixel in the world
-    float worldWidth(float worldPerPixel) {
-        return unit == EStrokeUnit.SCREEN_PIXELS ? width * worldPerPixel : width;
+    // The width in world units, worldPerPixel being the size of a pixel of the target in the world and pixelScale the
+    // pixels of the target per virtual pixel
+    float worldWidth(float worldPerPixel, int pixelScale) {
+        return unit == EStrokeUnit.VIRTUAL_PIXELS ? width * worldPerPixel * pixelScale : width;
     }
 
     // Distance in world units from the edge of the shape to the outer side of the stroke
-    float outerOffset(float worldPerPixel) {
-        return worldWidth(worldPerPixel) * alignment.outsideFraction();
+    float outerOffset(float worldPerPixel, int pixelScale) {
+        return worldWidth(worldPerPixel, pixelScale) * alignment.outsideFraction();
     }
 
-    // How far the quad goes beyond the rectangle of the shape: outer part of the stroke, one pixel of
+    // How far the quad goes beyond the rectangle of the shape: outer part of the stroke, one pixel of the target of
     // anti-aliasing, the extra margin of the shape
-    float quadMargin(float worldPerPixel, boolean antialiasing, float extraMargin) {
-        return outerOffset(worldPerPixel) + (antialiasing ? worldPerPixel : 0f) + Math.max(extraMargin, 0f);
+    float quadMargin(float worldPerPixel, int pixelScale, boolean antialiasing, float extraMargin) {
+        return outerOffset(worldPerPixel, pixelScale) + (antialiasing ? worldPerPixel : 0f) + Math.max(extraMargin, 0f);
     }
 }

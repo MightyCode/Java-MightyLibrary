@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 
 import java.util.ArrayDeque;
@@ -447,16 +448,17 @@ public final class SVGTextureCache {
             }
             fileAim.to(image, 0);
             // Marked as drawn: kept by the budget of the geometries during this frame
-            entry.draw(image.level());
+            entry.draw(image.level(), PathDetail.MAX_LEVEL, key.pixelScale());
             gradientRows = entry.gradientRows(geometry);
             return true;
         }
 
         @Override
         public boolean aim(int level, SVGImageAim aim) {
-            geometry = entry.built(level);
+            int pixelScale = image.key().pixelScale();
+            geometry = entry.built(level, pixelScale);
             if (geometry == null || geometry.range() == null) {
-                entry.prepare(level);
+                entry.prepare(level, pixelScale);
                 return false;
             }
             if (!geometry.hasBox())

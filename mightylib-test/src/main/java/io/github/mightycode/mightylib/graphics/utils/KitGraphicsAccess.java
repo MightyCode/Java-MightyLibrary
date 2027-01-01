@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.utils;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.SavedViewport;
 import io.github.mightycode.mightylib.main.Window;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import org.apiguardian.api.API;
@@ -82,8 +83,8 @@ public final class KitGraphicsAccess {
             throw new IllegalArgumentException("Drawing of size " + width + "x" + height);
 
         GLContext context = GLContext.current();
-        int[] viewport = new int[4];
-        glGetIntegerv(GL_VIEWPORT, viewport);
+        SavedViewport viewport = new SavedViewport();
+        viewport.save();
         float[] clearColor = new float[4];
         glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor);
 
@@ -118,7 +119,7 @@ public final class KitGraphicsAccess {
             return pixels;
         } finally {
             context.unbindFramebuffer(framebuffer);
-            GLContext.setViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+            viewport.giveBack();
             glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
             context.deleteFramebuffer(framebuffer);
             context.deleteRenderbuffer(depth);

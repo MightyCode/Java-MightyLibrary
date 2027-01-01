@@ -15,4 +15,9 @@ public final class CullBoundsForTests {
     public static ViewCullBounds of(Matrix4fc model, Class<?> owner, float xx, float xy, float yx, float yy) {
         return new ViewCullBounds().clear(model, owner).pixelToWorld(xx, xy, yx, yy);
     }
+
+    // The same bounds on a surface of that many pixels per virtual pixel
+    public static ViewCullBounds scaled(ViewCullBounds bounds, int pixelsPerVirtualPixel) {
+        return bounds.pixelScale(pixelsPerVirtualPixel);
+    }
 }
