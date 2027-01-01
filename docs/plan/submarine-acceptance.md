@@ -141,3 +141,25 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/submarine-acceptance`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2027-01-01)
+**Fait** : les sept étapes, un commit chacune, sauf la mesure sur la puce AMD (ligne gardée dans `docs/current.md`). Notes écrites dans `docs/notes-moteur.md` d'Historia (« Salles ») et de Dualz (« Affichage »), non commitées : ces dépôts ont d'autres changements en cours.
+
+**Écarts au plan**
+- Test d'acceptation, à l'arrêt : un niveau d'écart toléré sans bloom ; avec bloom, la moyenne de chaque pixel virtuel à deux niveaux près, jusqu'à quatre pour au plus un pixel sur mille (cœur d'une méduse, halo coupé au maximum). Panneau d'aide F1 exclu : sa police lisse est voulue plus fine.
+- Argument `distance` de la scène et propriété `demo.fps` (70 par défaut), pour la mesure : limitée à 70 images par seconde, la carte baissait sa fréquence et les chiffres ne voulaient rien dire.
+- Bug relevé, non corrigé : `LayersTileMapRenderer` déchargé deux fois (`docs/limites.md`) ; la scène fait un renderer par plongée.
+
+**Vérifié**, sur le commit `7b38a9e73` (seul ce bilan le suit)
+- `mvn -o -q test` : 6237 tests de la bibliothèque, 905 du kit, 572 de la démo, 137 du manuel, aucun échec, 36 sautés. Le test d'acceptation passe à `k` = 2, 4 et 5.
+- `python -m unittest discover -s tools/tests` : 281 tests. `python tools/manual.py build` : les deux langues construites.
+- `scenario.py` : `Submarine2D` en `VIRTUAL` puis `WINDOW` (surface 480 × 270 puis 960 × 540), argument `96`, fenêtre rendue à `Sprites2D` (`FIT`, 1280 × 720), aucune fuite, 0 erreur, 0 avertissement.
+- `surface_cost.py` sur la RTX 4080 SUPER, avec Dualz ouvert à côté mais peu actif (carte à 2 % avant la mesure) : chiffres réguliers d'un endroit à l'autre, dans `architecture/contextes-fenetres.md`.
+- Pas lancé : `tools/coverage.py`, donc plancher de couverture inchangé (92).
+
+**À vérifier à la main**
+- `Submarine2D` en plein écran, réglage éteint puis allumé dans la pause : fonds, roche et sous-marin glissent sans pas visibles ni tremblement entre eux ; lumière et ombres gardent leurs gros pixels.
+- Zoom du grand ennemi et torpilles tournées : plus fins, sans scintiller.
+- La même partie à la manette.
+- Retour au menu de la démo : fenêtre comme avant.
+- Mesure sur la puce AMD : écran branché sur la carte mère, `python tools/surface_cost.py`, nom de la carte à vérifier en tête.
