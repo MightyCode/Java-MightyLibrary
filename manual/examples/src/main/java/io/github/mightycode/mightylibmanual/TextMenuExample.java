@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.any;
 import static io.github.mightycode.mightylib.inputs.inputType.Bindings.button;
@@ -27,8 +28,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
 
 /**
  * The example of the guide Text menus: the title screen of a game (TextMenu), an entry disabled until there is a game
- * to continue, one hidden until the options are asked, the sounds of the menu, a style of its own, and a menu read by
- * one player.
+ * to continue, two hidden until the options are asked, one of them a value changed by Left and Right, the sounds of the
+ * menu, a style of its own, and a menu read by one player.
  */
 public class TextMenuExample extends Scene {
     // @start region=actions
@@ -61,11 +62,13 @@ public class TextMenuExample extends Scene {
         return new EngineConfig().addPlugin(new TitlePlugin());
     }
 
+    private static final String[] LEVELS = {"Easy", "Normal", "Hard"};
     private static final String WEBSITE = "https://example.org/my-game";
     private static final String WEBSITE_LABEL = "Website";
 
     private TextMenu menu;
-    private TextMenuEntry resume, sound, website;
+    private TextMenuEntry resume, sound, level, website;
+    private int chosenLevel;
     private ButtonStyle style;
     private ColorDrawable news;
     private String done = "";
@@ -87,8 +90,13 @@ public class TextMenuExample extends Scene {
         resume = menu.add("Continue", this::resume).setEnabled(false);
         menu.add("Options", this::showOptions);
         sound = menu.add("Sound: on", this::switchSound).setVisible(false);
+        level = menu.add("Level: " + LEVELS[chosenLevel], () -> changeLevel(1)).setVisible(false);
         website = menu.add(WEBSITE_LABEL, this::showWebsite);
         TextMenuEntry quit = menu.add("Quit", () -> context().requestClose());
+        // @end
+
+        // @start region=side
+        level.onSide(direction -> changeLevel(direction == EDirection.Right ? 1 : -1));
         // @end
 
         // @start region=space
@@ -129,11 +137,19 @@ public class TextMenuExample extends Scene {
     // @start region=change
     private void showOptions() {
         sound.setVisible(!sound.isVisible());
+        level.setVisible(sound.isVisible());
     }
 
     private void switchSound() {
         boolean on = sound.label().endsWith("off");
         sound.setLabel(on ? "Sound: on" : "Sound: off");
+    }
+    // @end
+
+    // @start region=level
+    private void changeLevel(int way) {
+        chosenLevel = Math.floorMod(chosenLevel + way, LEVELS.length);
+        level.setLabel("Level: " + LEVELS[chosenLevel]);
     }
     // @end
 
