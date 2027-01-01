@@ -15,11 +15,14 @@ import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2f;
+import org.joml.Vector2i;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Paths;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -374,6 +377,18 @@ class FineScreenEffectsGLTest {
         assertArrayEquals(new float[]{a, b, c, d}, got, 0.05f, what);
     }
 
+    // A rectangle of this grey that glows, on the camera of the screen: the virtual size of the window is the whole
+    // surface it is drawn in, whatever its size
+    private static RectangleRenderer glowing(SceneRunner runner, float grey, float glow) {
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            RectangleRenderer light = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+            light.setReferenceCamera(runner.scene().screenCamera2D());
+            light.setColorMode(new Color4f(grey, grey, grey, 1f));
+            light.material().setGlow(glow);
+            return light;
+        }
+    }
+
     @Test
     void aWorkSurfaceHoldsWhatItHoldsOnTheVirtualSurface(SceneRunner runner) {
         start(runner);
@@ -437,17 +452,10 @@ class FineScreenEffectsGLTest {
     @Test
     void thePassesReadTheReducedImagesUnlessTheyAskForTheFineOnes(SceneRunner runner) {
         start(runner);
-        int width = runner.scene().context().getWindow().getInfo().getVirtualSizeRef().x;
-        int height = runner.scene().context().getWindow().getInfo().getVirtualSizeRef().y;
-        RectangleRenderer light;
-        try (Views.Scope ignored = Views.enter(runner.scene())) {
-            light = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
-            light.setReferenceCamera(runner.scene().screenCamera2D());
-            light.setColorMode(new Color4f(1f, 1f, 1f, 1f));
-            // Half a virtual pixel more than the left half of the surface
-            light.setSizePix(width * 24.5f / WIDTH, height);
-            light.material().setGlow(2f);
-        }
+        Vector2i size = runner.scene().context().getWindow().getInfo().getVirtualSizeRef();
+        // Half a virtual pixel more than the left half of the surface
+        RectangleRenderer light = glowing(runner, 1f, 2f);
+        light.setSizePix(size.x * 24.5f / WIDTH, size.y);
         ProbeEffect effect = new ProbeEffect();
         for (int scale : new int[]{1, 2}) {
             try (Chain chain = new Chain(runner, scale, EFrameBufferFormat.SRGB8_ALPHA8, effect)) {
@@ -503,5 +511,123 @@ class FineScreenEffectsGLTest {
         }
         runner.toEmptyScene();
         runner.assertNoLeak(empty);
+    }
+
+    // ---- Bloom ----
+
+    // The halo of the red channel: what the bloom adds to the image
+    private static double[] halo(Pixels image, Pixels drawn) {
+        double[] halo = new double[image.width * image.height];
+        for (int i = 0; i < halo.length; ++i)
+            halo[i] = drawn.rgba[4 * i] - image.rgba[4 * i];
+        return halo;
+    }
+
+    // The sum of the halo, then its center in pixels of the image
+    private static double[] sumAndCenter(double[] halo, int width) {
+        double sum = 0, x = 0, y = 0;
+        for (int i = 0; i < halo.length; ++i) {
+            sum += halo[i];
+            x += halo[i] * (i % width + 0.5);
+            y += halo[i] * (i / width + 0.5);
+        }
+        return new double[]{sum, x / sum, y / sum};
+    }
+
+    // At rest, each virtual pixel has in the mean the halo it has on the virtual surface. In floats: what is measured is
+    // the bloom, not the steps of the surface
+    @Test
+    void theHaloAtRestIsThatOfTheVirtualSurface(SceneRunner runner) {
+        start(runner);
+        Pixels image = Pixels.black(WIDTH, HEIGHT);
+        for (int i = 0; i < 24; ++i)
+            image.set(20 + i % 6, 13 + i / 6, 1f);
+        // Under the threshold, then a lone pixel
+        image.set(10, 10, 0.1f).set(35, 20, 1f);
+        BloomEffect2D bloom = new BloomEffect2D().setSpread(3f).setStrength(1f);
+        double[] expected;
+        try (Chain chain = new Chain(runner, 1, EFrameBufferFormat.RGBA16F, bloom)) {
+            expected = halo(image, chain.draw(image));
+            assertEquals(7, chain.effects.lastPasses());
+            assertEquals(4, chain.effects.surfaceCount(), "three levels and the surface of the chain");
+        }
+        for (int scale : SCALES) {
+            try (Chain chain = new Chain(runner, scale, EFrameBufferFormat.RGBA16F, bloom)) {
+                Pixels fine = image.enlarged(scale);
+                double[] halo = halo(fine, chain.draw(fine));
+                assertEquals(8, chain.effects.lastPasses(), "the cut too");
+                assertEquals(5, chain.effects.surfaceCount());
+                double most = 0;
+                for (int i = 0; i < expected.length; ++i) {
+                    double mean = 0;
+                    for (int j = 0; j < scale * scale; ++j)
+                        mean += halo[(i / WIDTH * scale + j / scale) * fine.width + i % WIDTH * scale + j % scale];
+                    most = Math.max(most, Math.abs(mean / (scale * scale) - expected[i]));
+                }
+                assertTrue(most <= LEVEL, "scale " + scale + ": a halo of " + most / LEVEL + " levels more or less");
+            }
+        }
+        runner.toEmptyScene();
+    }
+
+    // A virtual pixel moved by a pixel of the image at a time, over two virtual pixels
+    private static void assertHaloFollows(Chain chain, IntFunction<Pixels> imageAt, String what) {
+        int scale = chain.scale;
+        double[] first = null;
+        for (int step = 0; step <= 2 * scale; ++step) {
+            Pixels image = imageAt.apply(step);
+            double[] got = sumAndCenter(halo(image, chain.draw(image)), image.width);
+            if (first == null)
+                first = got;
+            String where = what + ", scale " + scale + ", step " + step;
+            assertTrue(got[0] > 0, where + ": a halo");
+            assertEquals(first[0], got[0], first[0] * 0.02, where + ": as much light");
+            assertEquals(first[1] + step, got[1], 0.25, where + ": its center, x");
+            assertEquals(first[2] + step, got[2], 0.25, where + ": its center, y");
+        }
+    }
+
+    @Test
+    void theHaloOfAMovingPixelFollowsItWithoutFlickering(SceneRunner runner) {
+        start(runner);
+        for (int scale : SCALES) {
+            BloomEffect2D bloom = new BloomEffect2D().setSpread(2f).setStrength(4f);
+            try (Chain chain = new Chain(runner, scale, EFrameBufferFormat.RGBA16F, bloom)) {
+                assertHaloFollows(chain, step -> square(scale, 24 * scale + step, 16 * scale + step, scale), "bright");
+            }
+        }
+        runner.toEmptyScene();
+    }
+
+    // At a threshold of 1: what the draw gives, alone
+    @Test
+    void theHaloOfAMovingGlowFollowsItWithoutFlickering(SceneRunner runner) {
+        start(runner);
+        Vector2i size = runner.scene().context().getWindow().getInfo().getVirtualSizeRef();
+        // Dark: what is measured is its halo, not its color
+        RectangleRenderer light = glowing(runner, 0.1f, 100f);
+        for (int scale : SCALES) {
+            // A virtual pixel of the surface of the test, in the camera of the screen
+            light.setSizePix((float) size.x / WIDTH, (float) size.y / HEIGHT);
+            BloomEffect2D bloom = new BloomEffect2D().setThreshold(1f).setSpread(2f).setStrength(4f);
+            try (Chain chain = new Chain(runner, scale, EFrameBufferFormat.RGBA16F, bloom)) {
+                int[] at = new int[1];
+                chain.drawer = () -> {
+                    // Upwards on the surface read from the bottom left. A hair inside its pixels
+                    light.setPosition(new Vector2f((24 * scale + at[0] + 0.01f) * size.x / (WIDTH * scale),
+                            size.y - (17 * scale + at[0] - 0.01f) * size.y / (HEIGHT * scale)));
+                    light.display();
+                };
+                assertHaloFollows(chain, step -> {
+                    at[0] = step;
+                    return Pixels.black(WIDTH * scale, HEIGHT * scale);
+                }, "glowing");
+                assertTrue(chain.effects.lastGlow());
+            }
+        }
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            light.unload();
+        }
+        runner.toEmptyScene();
     }
 }

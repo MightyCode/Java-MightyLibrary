@@ -42,6 +42,10 @@ public final class BloomEffect2D extends ScreenEffect2D {
     private final ScreenEffectParameter tint = color(TINT, "mlBloomTint", new Color4f(1f, 1f, 1f, 1f));
     // Each half of the one before, the first one half of the view
     private final ScreenEffectSurface[] levels = new ScreenEffectSurface[(int) MAX_SPREAD];
+    // What glows of an image finer than the virtual pixels, each of its pixels cut before the mean of a virtual pixel:
+    // the other way around, a lone bright pixel between four virtual ones would fall under the threshold and its halo
+    // flicker when it moves
+    private final ScreenEffectSurface cut = surface(1f, EFrameBufferFormat.RGBA16F);
 
     public BloomEffect2D() {
         this(NAME);
@@ -125,15 +129,30 @@ public final class BloomEffect2D extends ScreenEffect2D {
         return count;
     }
 
-    // Down to the last level, up to the first one, then onto the image
+    // 1 when the image is cut by a pass of its own, before the levels; else the first level cuts it
+    private int cutPasses() {
+        return pixelScale() > 1 ? 1 : 0;
+    }
+
+    // Down to the last level, up to the first one, then onto the image: an even number, but for the cut (so does its
+    // shader know it)
     @Override
     protected int passes() {
         boolean nothing = strength.getNumber() * getIntensity() <= 0f || (threshold.getNumber() >= 1f && !hasGlow());
-        return nothing ? 0 : 2 * levelCount();
+        return nothing ? 0 : cutPasses() + 2 * levelCount();
     }
 
     @Override
     protected void route(int pass, ScreenEffectRoute route) {
+        if (pass == 0)
+            route.addGlow("mlBloomGlow", 2);
+        if (pass < cutPasses())
+            route.readFine().write(cut);
+        else
+            routeLevel(pass - cutPasses(), route);
+    }
+
+    private void routeLevel(int pass, ScreenEffectRoute route) {
         int count = levelCount();
         if (pass < count)
             route.write(levels[pass]);
@@ -141,8 +160,6 @@ public final class BloomEffect2D extends ScreenEffect2D {
             route.write(levels[2 * count - 2 - pass]).setBlendMode(EBlendMode.ADDITIVE);
         else
             route.addInput("mlBloomInput", 1);
-        if (pass == 0)
-            route.addGlow("mlBloomGlow", 2);
     }
 
     @Override

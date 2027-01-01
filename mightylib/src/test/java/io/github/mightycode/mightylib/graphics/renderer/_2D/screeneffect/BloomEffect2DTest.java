@@ -17,7 +17,11 @@ class BloomEffect2DTest {
     }
 
     private int built(int width, int height) {
-        return passes.build(list, effect -> true, width, height, 1);
+        return built(width, height, 1);
+    }
+
+    private int built(int width, int height, int scale) {
+        return passes.build(list, effect -> true, width, height, scale);
     }
 
     @Test
@@ -67,6 +71,31 @@ class BloomEffect2DTest {
         assertEquals(240, last.source().width());
         assertEquals(1, last.images());
         assertNull(last.image(0), "the image again");
+    }
+
+    // On a fine image: cut by a first pass into a surface of the virtual size, then the same levels
+    @Test
+    void aFineImageIsCutByAPassOfItsOwn() {
+        bloom.setSpread(3f);
+        assertEquals(7, built(480, 270, 3));
+        int[] targets = {480, 240, 120, 60, 120, 240};
+        for (int i = 0; i < 6; ++i) {
+            ScreenEffectRoute route = passes.route(i);
+            assertEquals(targets[i], route.target().width(), "target of " + i);
+            if (i > 0)
+                assertEquals(targets[i - 1], route.source().width(), "source of " + i);
+            assertEquals(i < 4 ? EBlendMode.NONE : EBlendMode.ADDITIVE, route.blendMode(), "mix of " + i);
+            assertEquals(i == 0, route.readsGlow(), "glow read by " + i);
+            assertFalse(passes.readsReducedInput(i) || passes.readsReducedGlow(i), "nothing reduced for " + i);
+        }
+        assertTrue(passes.route(0).isFine());
+        ScreenEffectRoute last = passes.route(6);
+        assertNull(last.target());
+        assertEquals(240, last.source().width());
+        assertNull(last.image(0), "the image again");
+
+        bloom.setStrength(0f);
+        assertEquals(0, built(480, 270, 3));
     }
 
     @Test

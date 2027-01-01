@@ -8,6 +8,8 @@ out vec4 FragColor;
 // again from level to level, then each level spread and added to the one above, and the first one added to the image.
 // For N levels: pass 0 writes the level 1, passes 1 to N - 1 the levels 2 to N, passes N to 2N - 2 add the levels N
 // to 2 to the one above, the last pass writes the image.
+// On an image finer than its virtual pixels, one more pass comes first (the number of passes is then odd): each pixel
+// cut to what glows, then the mean of those of each virtual pixel. The level 1 reads that, already cut.
 // The image given to the effect, read by the last pass
 uniform sampler2D mlBloomInput;
 // What the draws gave as glowing (Material.setGlow), read by the first pass
@@ -39,16 +41,31 @@ vec3 glowAt(vec2 coords) {
     return mlHasGlow ? max(bright, screenAt(mlBloomGlow, coords).rgb) : bright;
 }
 
-// The 16 pixels around the corner nearest to these coordinates, cut one by one before their mean: a lone bright
-// pixel glows whatever is around it, and a filter never mixes a color before its cut
-vec3 firstLevel() {
+// The pixels of the image in this virtual pixel, cut one by one before their mean: as much light whatever its place
+// between the virtual pixels
+vec3 virtualPixel() {
+    vec2 pixel = screenPixel();
+    ivec2 count = ivec2(round(mlTexelSize / pixel));
+    vec2 first = floor(texCoords / mlTexelSize) * vec2(count) + 0.5;
+    vec3 sum = vec3(0.0);
+    for (int y = 0; y < count.y; ++y) {
+        for (int x = 0; x < count.x; ++x)
+            sum += glowAt((first + vec2(x, y)) * pixel);
+    }
+    return sum / float(count.x * count.y);
+}
+
+// The 16 virtual pixels around the corner nearest to these coordinates, cut (but when a pass did it) one by one before
+// their mean: a lone bright pixel glows whatever is around it, and a filter never mixes a color before its cut
+vec3 firstLevel(bool isCut) {
     const float WEIGHTS[4] = float[](0.125, 0.375, 0.375, 0.125);
     vec2 corner = floor(texCoords / mlTexelSize + 0.5);
     vec3 sum = vec3(0.0);
     for (int y = 0; y < 4; ++y) {
         for (int x = 0; x < 4; ++x) {
             vec2 pixel = corner + vec2(x, y) - 1.5;
-            sum += WEIGHTS[x] * WEIGHTS[y] * glowAt(pixel * mlTexelSize);
+            vec2 coords = pixel * mlTexelSize;
+            sum += WEIGHTS[x] * WEIGHTS[y] * (isCut ? screenIn(coords).rgb : glowAt(coords));
         }
     }
     return sum;
@@ -76,20 +93,25 @@ vec3 spread() {
 
 void main() {
     int levels = mlPassCount / 2;
+    // The passes before the level 1: the cut of a fine image, or none
+    int cut = mlPassCount - 2 * levels;
+    int pass = mlPass - cut;
     // The levels a small view has room for
     float reached = min(mlBloomSpread, float(levels));
     if (mlPass == mlPassCount - 1) {
         vec4 color = screenAt(mlBloomInput, texCoords);
         vec3 glow = spread() * toLinear(mlBloomTint.rgb) * mlBloomTint.a * mlBloomStrength * mlIntensity;
         FragColor = screenOut(vec4(color.rgb + glow, color.a));
-    } else if (mlPass == 0) {
+    } else if (pass < 0) {
+        FragColor = vec4(virtualPixel(), 1.0);
+    } else if (pass == 0) {
         // Its share of the sum of the levels: a wider halo is not a brighter one
-        FragColor = vec4(firstLevel() / reached, 1.0);
-    } else if (mlPass < levels) {
+        FragColor = vec4(firstLevel(cut == 1) / reached, 1.0);
+    } else if (pass < levels) {
         FragColor = vec4(halved(), 1.0);
     } else {
         // The last level comes in little by little
-        float part = mlPass == levels ? reached - float(levels - 1) : 1.0;
+        float part = pass == levels ? reached - float(levels - 1) : 1.0;
         FragColor = vec4(spread() * part, 1.0);
     }
 }
