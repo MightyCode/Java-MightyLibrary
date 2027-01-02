@@ -269,7 +269,10 @@ public final class AchievementsScreen extends Screen {
         back.setPosition((laidWidth - backWidth) * 0.5f, backTop).setSize(backWidth, backHeight);
         noneText.setPosition(place.set(laidWidth * 0.5f, (top + backTop) * 0.5f));
 
-        int selected = rows.indexOf(group().selected()), first = area.first();
+        GUI before = group().selected();
+        int selected = rows.indexOf(before), first = area.first();
+        // Scrolled away by the wheel, it stays out of view
+        boolean shown = selected >= 0 && area.isShown(before);
         // The rows with it
         area.clear();
         rows.clear();
@@ -279,6 +282,10 @@ public final class AchievementsScreen extends Screen {
         area.setFirst(first);
         if (selected >= 0)
             group().select(rows.get(selected));
+        else if (before == back)
+            group().select(back);
+        if (!shown)
+            area.setFirst(first);
     }
 
     // The bar of the area at their right

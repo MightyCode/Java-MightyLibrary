@@ -174,6 +174,28 @@ class AchievementsScreenGLTest {
         assertFalse(texts.contains("10 / 10"), "its day instead: " + texts);
     }
 
+    // By the keyboard or the gamepad: what validates it still closes the screen
+    @Test
+    void whatIsUnlockedMeanwhileLeavesTheSelectionAndTheScroll(SceneRunner runner) {
+        open(runner);
+        screen.group().select(back());
+        achievements.unlock(SECRET);
+        assertTrue(texts().contains("Under the stairs"));
+        assertSame(back(), selected());
+
+        screen.group().select(screen.group().elements().get(0));
+        runner.frames(2);
+        Vector4f row = bounds(selected());
+        runner.mouse(middleOf(row.x, row.z), middleOf(row.y, row.w)).frames(2).scroll(0, -5).frames(2);
+        assertFalse(texts().contains("First steps"));
+        achievements.unlock(FIRST);
+        List<String> texts = texts();
+        assertTrue(texts.contains("2 / " + ALL), texts.toString());
+        assertFalse(texts.contains("First steps"), "the list does not go back to the row selected: " + texts);
+        press(GLFW_KEY_ESCAPE);
+        assertTrue(isClosed());
+    }
+
     private static Vector4f bounds(GUI element) {
         Vector4f bounds = new Vector4f();
         element.bounds(bounds);
