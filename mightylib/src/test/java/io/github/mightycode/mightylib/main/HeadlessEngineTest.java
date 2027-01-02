@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.achievements.Achievement;
+import io.github.mightycode.mightylib.achievements.PlayerCounter;
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.graphics.GLElement;
 import io.github.mightycode.mightylib.main.internal.BuildVersions;
@@ -45,8 +47,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -897,5 +901,89 @@ class HeadlessEngineTest {
         } finally {
             HeadlessEngineTestAccess.shutdown(other);
         }
+    }
+
+    private static final PlayerCounter WINS = PlayerCounter.of("prizes:wins");
+    private static final Achievement FIRST_WIN = Achievement.counted("prizes:first_win", WINS, 1);
+    private static final Achievement THREE_WINS = Achievement.counted("prizes:three_wins", WINS, 3);
+    private static final Achievement SECRET = Achievement.of("prizes:secret");
+
+    private static IPlugin prizes(Consumer<EngineRegistry> register) {
+        return new IPlugin() {
+            @Override
+            public String namespace() {
+                return "prizes";
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                register.accept(registry);
+            }
+        };
+    }
+
+    // The role of a platform (Steam): it reads what the player already has, then listens
+    private static final class FakePlatform implements IPlugin {
+        final Set<Achievement> sent = new LinkedHashSet<>();
+        final List<String> calls = new ArrayList<>();
+        // Given once it exists
+        private Engine engine;
+
+        @Override
+        public String namespace() {
+            return "platform";
+        }
+
+        @Override
+        public void register(EngineRegistry registry) {
+            registry.lifecycle().onStarted(() -> {
+                engine = Engine.current();
+                for (Achievement achievement : engine.achievements().list()) {
+                    if (engine.achievements().isUnlocked(achievement))
+                        send("had", achievement);
+                }
+            });
+            registry.achievements().onUnlocked(achievement -> send("got", achievement));
+        }
+
+        private void send(String how, Achievement achievement) {
+            calls.add(how + " " + achievement.identifier().path());
+            sent.add(achievement);
+        }
+    }
+
+    // A platform installed after the first run, by the public API alone, gets every achievement; one added by the update
+    // is unlocked before the hooks of the start
+    @Test
+    void aPlatformReceivesTheAchievementsOfBeforeIt(@TempDir Path resources, @TempDir Path player) {
+        EngineConfig config = new EngineConfig().setPlayerDataFolder(player.toString())
+                .addPlugin(prizes(registry -> registry.achievements().register(FIRST_WIN, SECRET)));
+        Engine first = HeadlessEngineTestAccess.start(config, resources, true);
+        first.achievements().add(WINS, 1);
+        first.achievements().add(WINS, 2);
+        assertEquals(ListError.NO_ERROR, HeadlessEngineTestAccess.shutdown(first));
+
+        FakePlatform platform = new FakePlatform();
+        Engine started = start(resources, next -> next.setPlayerDataFolder(player.toString()).addPlugin(prizes(
+                registry -> registry.achievements().register(FIRST_WIN, THREE_WINS, SECRET))).addPlugin(platform));
+        assertEquals(List.of("got three_wins", "had first_win", "had three_wins"), platform.calls);
+        started.achievements().unlock(SECRET);
+        assertEquals(Set.of(FIRST_WIN, THREE_WINS, SECRET), platform.sent);
+        assertThrows(IllegalStateException.class, () -> new Engine(new EngineConfig()).achievements());
+    }
+
+    @Test
+    void aHookOfTheShutdownStillCounts(@TempDir Path resources, @TempDir Path player) {
+        EngineConfig config = new EngineConfig().setPlayerDataFolder(player.toString()).addPlugin(prizes(registry -> {
+            registry.achievements().register(FIRST_WIN, THREE_WINS);
+            registry.lifecycle().onShutdown(() -> Engine.current().achievements().add(WINS, 2));
+        }));
+        assertEquals(ListError.NO_ERROR,
+                HeadlessEngineTestAccess.shutdown(HeadlessEngineTestAccess.start(config, resources, true)));
+
+        Engine started = start(resources, next -> next.setPlayerDataFolder(player.toString())
+                .addPlugin(prizes(registry -> registry.achievements().register(FIRST_WIN, THREE_WINS))));
+        assertEquals(2, started.achievements().value(WINS));
+        assertTrue(started.achievements().isUnlocked(FIRST_WIN));
     }
 }

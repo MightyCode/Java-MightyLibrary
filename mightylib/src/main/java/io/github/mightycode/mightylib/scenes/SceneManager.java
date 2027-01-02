@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.scenes;
 
 
 import io.github.mightycode.mightylib.main.EEngineMode;
+import io.github.mightycode.mightylib.achievements.internal.AchievementsAccess;
 import io.github.mightycode.mightylib.inputs.EngineActions;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.internal.InputsAccess;
@@ -124,6 +125,9 @@ public final class SceneManager implements ISceneManager {
             // The button that validates "Play" does not act in the game
             InputsAccess.layers().hideHeld(context.getMainWindow().getInputManager());
         }
+
+        // What the scene that ends counted
+        AchievementsAccess.achievements().writeCounters(engine.achievements());
 
         // Assign the new scene
         // Before anything reads the save, the options or the random draws for it: a replay gives them back

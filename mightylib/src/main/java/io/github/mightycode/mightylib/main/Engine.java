@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.achievements.EngineAchievements;
+import io.github.mightycode.mightylib.achievements.internal.AchievementsAccess;
 import io.github.mightycode.mightylib.console.internal.CommandEcho;
 import io.github.mightycode.mightylib.console.IConsoleService;
 import io.github.mightycode.mightylib.console.internal.ConsoleLog;
@@ -488,8 +490,21 @@ public final class Engine implements IView {
 
     // The values of the options of the player (null before the start)
     private volatile EngineOptions options;
+    // What the player unlocked and counted (null before the start)
+    private EngineAchievements achievements;
     // The display options of the player on the main window (null before the start, or EngineConfig.setPlayerDisplay)
     private PlayerDisplay playerDisplay;
+
+    /**
+     * The achievements of the player and what they count, kept from one run to the next whatever the save played. Main
+     * thread.
+     * @throws IllegalStateException before the start of the engine
+     */
+    public EngineAchievements achievements() {
+        if (achievements == null)
+            throw new IllegalStateException("No achievements: the engine is not started");
+        return achievements;
+    }
 
     /**
      * The options of the player, with the values kept from the last run: read before the window is open.
@@ -1000,6 +1015,8 @@ public final class Engine implements IView {
         options = OptionsAccess.options().create(this, registrations.options(), registrations.optionOrder(),
                 registrations.optionPages(), playerData, isStrictResources(),
                 displayForgotten ? PlayerDisplay.OPTIONS : List.of());
+        achievements = AchievementsAccess.achievements().create(this, registrations.achievements(),
+                registrations.counters(), registrations.unlockListeners(), playerData, isStrictResources());
         playerDisplay = config.isPlayerDisplay() ? new PlayerDisplay(this, displayForgotten) : null;
         // Before the shaders and the resources, which read their files in it
         try {
@@ -1216,6 +1233,8 @@ public final class Engine implements IView {
         OptionsAccess.options().applyEffects(options);
         resources.init();
         resources.load();
+        // An update of the game may have added an achievement whose goal is already reached
+        AchievementsAccess.achievements().start(achievements);
         lifecycle().started();
     }
 
@@ -1379,6 +1398,7 @@ public final class Engine implements IView {
 
         // The delay of the options to confirm goes on whatever the pause, with or without a screen that shows it
         OptionsAccess.options().tick(options, time.realDeltaTime());
+        AchievementsAccess.achievements().tick(achievements, time.realDeltaTime());
 
         // Before the services: neither the console nor the scenes see the Enter of Alt+Enter
         if (playerDisplay != null)
@@ -1591,13 +1611,18 @@ public final class Engine implements IView {
 
         // What every window shows, then the resources, while the OpenGL contexts exist
         // The scene of a replay may still write in its unload: for nobody
-        if (replayedAtExit)
+        JSONObject realAchievements = null;
+        if (replayedAtExit) {
+            realAchievements = AchievementsAccess.achievements().replace(achievements, null);
             MainAccess.playerData().detach(playerData, new SeenFiles());
+        }
         try {
             contexts.unloadViews();
         } finally {
-            if (replayedAtExit)
+            if (replayedAtExit) {
                 MainAccess.playerData().detach(playerData, null);
+                AchievementsAccess.achievements().restore(achievements, realAchievements);
+            }
         }
 
         // The voices of the sound, the GL objects of the console (in the main window when it exists)
@@ -1634,6 +1659,10 @@ public final class Engine implements IView {
         // The values of the file of the changes never declared are reported; the file is no more followed
         if (playerData != null)
             TweaksAccess.tweaks().closeFile(this);
+
+        // What the scenes and the hooks of the stop still counted
+        if (achievements != null)
+            AchievementsAccess.achievements().writeCounters(achievements);
 
         // The saves and the configurations of the player, written before the workers stop: everything that may still
         // write (scenes, services, hooks) is released
