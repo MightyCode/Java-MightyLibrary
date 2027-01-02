@@ -20,6 +20,7 @@ import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -42,6 +43,8 @@ class TextMenuGLTest {
     private static final InputAction UP = InputAction.of("textmenu:up");
     private static final InputAction DOWN = InputAction.of("textmenu:down");
     private static final InputAction ENTER = InputAction.of("textmenu:enter");
+    private static final InputAction LESS = InputAction.of("textmenu:less");
+    private static final InputAction MORE = InputAction.of("textmenu:more");
 
     // The center of the first row; rows of 200 x 30, 40 apart
     private static final float X = 300f, Y = 100f, SPACING = 40f, WIDTH = 200f, HEIGHT = 30f;
@@ -68,6 +71,8 @@ class TextMenuGLTest {
                     registry.inputs().action(UP, new InputSimple(GLFW_KEY_UP, EInputType.Keyboard));
                     registry.inputs().action(DOWN, new InputSimple(GLFW_KEY_DOWN, EInputType.Keyboard));
                     registry.inputs().action(ENTER, new InputSimple(GLFW_KEY_ENTER, EInputType.Keyboard));
+                    registry.inputs().action(LESS, new InputSimple(GLFW_KEY_J, EInputType.Keyboard));
+                    registry.inputs().action(MORE, new InputSimple(GLFW_KEY_K, EInputType.Keyboard));
                     HeardSounds.Wrap(registry, PLAYED::add);
                 }
             });
@@ -194,6 +199,95 @@ class TextMenuGLTest {
             runner.keyRelease(GLFW_KEY_UP);
             fixture.update(1f);
             assertSame(fixture.play, menu.selected());
+        });
+    }
+
+    @Test
+    void leftAndRightAreToldToTheSelectedEntryOnly(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            List<EDirection> told = new ArrayList<>();
+            fixture.options.onSide(told::add);
+            fixture.key(GLFW_KEY_RIGHT);
+            assertSame(fixture.play, fixture.menu.selected(), "an entry without listener keeps the selection");
+            assertEquals(List.of(), told);
+
+            fixture.key(GLFW_KEY_DOWN);
+            PLAYED.clear();
+            fixture.key(GLFW_KEY_LEFT);
+            fixture.key(GLFW_KEY_RIGHT);
+            assertEquals(List.of(EDirection.Left, EDirection.Right), told);
+            assertSame(fixture.options, fixture.menu.selected());
+            assertEquals(List.of(), PLAYED, "nor sound");
+            assertEquals(List.of(), fixture.done, "nor action");
+
+            fixture.key(GLFW_KEY_ENTER);
+            fixture.clickOnRow(1);
+            assertEquals(List.of("options", "options"), fixture.done, "validated as any entry");
+            assertEquals(2, told.size());
+
+            fixture.options.onSide(null);
+            fixture.key(GLFW_KEY_LEFT);
+            assertEquals(2, told.size());
+        });
+    }
+
+    @Test
+    void leftAndRightHeldRepeatAtTheirOwnPace(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            List<EDirection> told = new ArrayList<>();
+            fixture.play.onSide(told::add);
+            // The one of Up and Down leaves them alone
+            fixture.menu.setKeyRepeat(0.1f, 0.01f);
+            runner.keyHold(GLFW_KEY_RIGHT);
+            fixture.update(0.1f);
+            fixture.update(0.45f);
+            assertEquals(1, told.size(), "the press, then the delay");
+            fixture.update(0.1f);
+            assertEquals(2, told.size());
+            fixture.update(0.3f);
+            assertEquals(3, told.size());
+            runner.keyRelease(GLFW_KEY_RIGHT);
+            fixture.update(1f);
+            assertEquals(3, told.size());
+
+            fixture.menu.setSideKeyRepeat(0.1f, 0.1f);
+            runner.keyHold(GLFW_KEY_RIGHT);
+            fixture.update(NO_TIME);
+            fixture.update(0.25f);
+            assertEquals(6, told.size());
+            runner.keyRelease(GLFW_KEY_RIGHT);
+            fixture.update();
+        });
+    }
+
+    @Test
+    void theSidesFollowTheActionsOfTheGame(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            List<EDirection> told = new ArrayList<>();
+            fixture.play.onSide(told::add);
+            // Kept by setupActions, whatever the order
+            fixture.menu.setSideActions(LESS, MORE).setupActions(UP, DOWN, ENTER);
+            fixture.key(GLFW_KEY_J);
+            fixture.key(GLFW_KEY_K);
+            fixture.key(GLFW_KEY_RIGHT);
+            assertEquals(List.of(EDirection.Left, EDirection.Right), told);
+            fixture.key(GLFW_KEY_DOWN);
+            assertSame(fixture.options, fixture.menu.selected());
+
+            fixture.key(GLFW_KEY_UP);
+            fixture.menu.setSideActions(null, null);
+            fixture.key(GLFW_KEY_J);
+            assertEquals(2, told.size());
+        });
+    }
+
+    @Test
+    void aSideCanUnloadTheMenu(SceneRunner runner) {
+        withMenu(runner, fixture -> {
+            fixture.play.onSide(direction -> fixture.unload());
+            fixture.key(GLFW_KEY_RIGHT);
+            assertTrue(fixture.unloaded);
+            assertNull(fixture.menu.activated());
         });
     }
 

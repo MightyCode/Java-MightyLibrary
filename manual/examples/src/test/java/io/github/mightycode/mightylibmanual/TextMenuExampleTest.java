@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibmanual;
 import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.TextMenu;
 import io.github.mightycode.mightylib.graphics.gui.TextMenuEntry;
+import io.github.mightycode.mightylib.inputs.MenuActions;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.test.MightySceneTest;
@@ -16,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
 
 // The example of the guide Text menus: its entries by the keys and by a click, one enabled then one shown by the
-// actions of the others, the menu of one player
+// actions of the others, a value changed by Left and Right, the menu of one player
 @MightySceneTest(config = TextMenuExampleTest.Config.class)
 class TextMenuExampleTest {
     static final class Config implements Supplier<EngineConfig> {
@@ -37,7 +38,8 @@ class TextMenuExampleTest {
         TextMenu menu = scene.menu();
         TextMenuEntry resume = menu.entries().get(1);
         TextMenuEntry sound = menu.entries().get(3);
-        TextMenuEntry website = menu.entries().get(4);
+        TextMenuEntry level = menu.entries().get(4);
+        TextMenuEntry website = menu.entries().get(5);
         assertEquals("Play", menu.selected().label());
         assertEquals(EGUIState.DISABLED, resume.state());
 
@@ -49,6 +51,16 @@ class TextMenuExampleTest {
         runner.press(TextMenuExample.DOWN, 1).frames(2);
         runner.press(TextMenuExample.VALIDATE, 1).frames(2);
         assertEquals("Sound: off", sound.label());
+
+        // The value of the level: the one before, the next one, and the next one by a validation
+        runner.press(TextMenuExample.DOWN, 1).frames(2);
+        assertSame(level, menu.selected());
+        runner.press(MenuActions.LEFT, 1).frames(2);
+        assertEquals("Level: Hard", level.label());
+        runner.press(MenuActions.RIGHT, 1).frames(2);
+        assertEquals("Level: Easy", level.label());
+        runner.press(TextMenuExample.VALIDATE, 1).frames(2);
+        assertEquals("Level: Normal", level.label());
 
         // The first row, by a click
         runner.click(GLFW_MOUSE_BUTTON_1, 200, 60).frames(2);

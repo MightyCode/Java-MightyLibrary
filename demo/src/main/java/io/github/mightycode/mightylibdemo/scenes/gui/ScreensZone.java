@@ -26,7 +26,7 @@ import java.util.function.Supplier;
  * Buttons that open screens over the scene: a menu with a confirmation and the options of the player (those of the
  * engine and of the demo, on the screen of the engine) over it, a screen that does not pause the game (the square of
  * the zone widgets goes on), one that loads its own batch, texts that go up by themselves, one sliding from each edge,
- * one whose message changes above entries that stay in place.
+ * one whose level changes by Left and Right, under a message that comes and goes above entries that stay in place.
  */
 public final class ScreensZone {
     private static final float WIDTH = 106, HEIGHT = 40, GAP = 8, TRANSITION = 0.35f;
@@ -95,14 +95,19 @@ public final class ScreensZone {
                 .addKeepingOpen("Close all", () -> scene.screens().open(confirmation())));
     }
 
-    // Each press on the level shows the next one: its message comes and goes, the entries stay under the mouse
+    // Left and Right on the level show the one before and the next one, as each press: its message comes and goes, the
+    // entries stay under the mouse
     private Screen levels() {
         MenuScreen screen = MenuSounds.On(new MenuScreen().setTitle("Levels").setMessageLines(1));
-        return screen.setupMenu(menu -> showLevel(screen, menu.entries().get(0)))
-                .addKeepingOpen("", () -> {
-                    level = (level + 1) % LEVELS.length;
-                    showLevel(screen, screen.menu().entries().get(0));
-                }).add("Close");
+        return screen.setupMenu(menu -> {
+            menu.entries().get(0).onSide(direction -> changeLevel(screen, direction == EDirection.Right ? 1 : -1));
+            showLevel(screen, menu.entries().get(0));
+        }).addKeepingOpen("", () -> changeLevel(screen, 1)).add("Close");
+    }
+
+    private void changeLevel(MenuScreen screen, int way) {
+        level = Math.floorMod(level + way, LEVELS.length);
+        showLevel(screen, screen.menu().entries().get(0));
     }
 
     private void showLevel(MenuScreen screen, TextMenuEntry entry) {

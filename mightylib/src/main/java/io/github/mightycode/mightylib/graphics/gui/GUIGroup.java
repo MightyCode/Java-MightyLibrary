@@ -369,6 +369,13 @@ public final class GUIGroup {
         joinActions();
     }
 
+    // The menu of texts gives its sides apart
+    void setSideActions(InputAction left, InputAction right) {
+        directionActions[DirectionIndex(EDirection.Left)] = left;
+        directionActions[DirectionIndex(EDirection.Right)] = right;
+        resetRepeats();
+    }
+
     /** The actions (left click by default) that validate the element under the mouse, nothing beside the elements. */
     public GUIGroup setClickActions(InputAction... clicks) {
         clickActions = clicks.clone();
@@ -417,6 +424,11 @@ public final class GUIGroup {
         for (KeyRepeat repeat : repeats)
             repeat.setRepeat(delay, interval);
         return this;
+    }
+
+    // The menu of texts repeats its sides slower than its moves
+    void setKeyRepeat(EDirection direction, float delay, float interval) {
+        repeats[DirectionIndex(direction)].setRepeat(delay, interval);
     }
 
     private void resetRepeats() {

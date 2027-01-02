@@ -50,6 +50,29 @@ All of them work at any time, from the action of another entry too:
 When the selected entry is disabled or hidden, the selection goes to the next one, or to the previous one when it was
 the last.
 
+## Change a value with Left and Right
+
+*Level: Easy*, a number of lives: an entry can show a value and change it in place.
+[[api:TextMenuEntry#onSide|onSide]] is told `Left` or `Right` while the entry is selected:
+
+[[example:TextMenuExample#side]]
+
+You keep the value and write it in the label:
+
+[[example:TextMenuExample#level]]
+
+A click or a validation still runs the action of the entry: give it the next value, for a player who has only the mouse.
+Without `onSide`, Left and Right do nothing.
+
+Left and Right held repeat slower than the moves, to read each value: after half a second, then every 0.3 second, or at
+the pace of [[api:TextMenu#setSideKeyRepeat|setSideKeyRepeat]]. They are the [[api:MenuActions]] of the engine, even in
+a menu with its own actions: [[api:TextMenu#setSideActions|setSideActions]] gives others. No sound is played, so play
+yours in `onSide` if you want one.
+
+In a [[api:MenuScreen]], the entry is reached through
+[[api:MenuScreen#setupMenu|setupMenu]]: `screen.setupMenu(menu -> menu.entries().get(0).onSide(...))`, on an entry added
+with `addKeepingOpen`. For a page of sliders and choices, see [Menus with a gamepad](gui-navigation.md).
+
 ## A picture beside an entry
 
 A star on a level won, a padlock on a locked one: [[api:TextMenuEntry#setIconAfter|setIconAfter]] and

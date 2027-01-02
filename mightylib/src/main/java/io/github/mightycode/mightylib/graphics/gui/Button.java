@@ -14,6 +14,7 @@ import org.joml.Vector2f;
 import org.joml.Vector4f;
 
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
@@ -53,6 +54,8 @@ public final class Button extends GUI {
     private IGUIDrawable ownIcon;
     // Those of a TextMenuEntry, null for none: they follow the text, whatever the icon of the style
     private SideIcon iconBefore, iconAfter;
+    // Told Left and Right, of a TextMenuEntry too; null: they do nothing
+    private Consumer<EDirection> sideListener;
 
     private float x, y, width, height;
     private String label = "";
@@ -219,6 +222,21 @@ public final class Button extends GUI {
     // Null for none
     void setIconAfter(IGUIDrawable icon, float width, float height) {
         iconAfter = icon == null ? null : new SideIcon(icon, width, height);
+    }
+
+    // Null for none
+    void onSide(Consumer<EDirection> listener) {
+        sideListener = listener;
+    }
+
+    /** False: a button takes no direction; only the entry of a TextMenu can (TextMenuEntry.onSide), Left and Right. */
+    @Override
+    public boolean navigate(EDirection direction) {
+        if (sideListener == null || (direction != EDirection.Left && direction != EDirection.Right))
+            return false;
+
+        sideListener.accept(direction);
+        return true;
     }
 
     // The width of the text, whole, and of the icons against it, whatever the state

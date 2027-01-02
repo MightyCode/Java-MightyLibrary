@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.graphics.gui;
 
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * An entry of a TextMenu, made by its add: its label, its icons, its action, and whether it is enabled and visible,
@@ -51,6 +54,17 @@ public final class TextMenuEntry {
     /** What the entry does once validated, at the end of the update of the menu; null for nothing. */
     public TextMenuEntry setAction(Runnable action) {
         this.action = action;
+        return this;
+    }
+
+    /**
+     * Told Left or Right while this entry is the selected one, at the press then while it is held
+     * ({@link TextMenu#setSideKeyRepeat}): to change the value its label shows ("Level: Easy"), with setLabel. Called
+     * during the update of the menu, without sound; it can unload the menu. A click or a validation still runs the
+     * action of the entry. One listener, null for none (the default).
+     */
+    public TextMenuEntry onSide(Consumer<EDirection> listener) {
+        button.onSide(listener);
         return this;
     }
 
