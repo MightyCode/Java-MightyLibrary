@@ -26,6 +26,7 @@ public final class AchievementsZone {
     private String shown = "";
     // 0 before the first roll
     private int side;
+    private boolean suspendedBefore;
 
     // rect = {left, top, width, height} in virtual pixels
     public AchievementsZone(Scene scene, float[] rect) {
@@ -36,6 +37,7 @@ public final class AchievementsZone {
     }
 
     public void launch() {
+        suspendedBefore = achievements.isSuspended();
         text = new Text();
         text.setReferenceCamera(scene.screenCamera2D());
         text.setFontSize(20).setReference(EDirection.LeftUp).setColor(new Color4f(1f))
@@ -83,9 +85,11 @@ public final class AchievementsZone {
     public void display() { text.display(); }
 
     public void unload() {
+        // Not launched
+        if (text == null)
+            return;
+        text.unload();
         // Those of the engine: the next scene finds them as they were
-        achievements.setSuspended(false);
-        if (text != null)
-            text.unload();
+        achievements.setSuspended(suspendedBefore);
     }
 }
