@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.achievements.internal.AchievementsAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONObject;
 
@@ -370,6 +371,12 @@ public final class EngineAchievements {
     }
 
     private void tellListeners(Achievement achievement) {
+        try {
+            if (engine.hasService(EngineServices.ACHIEVEMENT_NOTICES))
+                engine.service(EngineServices.ACHIEVEMENT_NOTICES).show(achievement);
+        } catch (RuntimeException e) {
+            report("The notice of the achievement " + achievement + " failed", e);
+        }
         listeners.forEach((plugin, ofPlugin) -> {
             for (Consumer<? super Achievement> listener : ofPlugin) {
                 try {

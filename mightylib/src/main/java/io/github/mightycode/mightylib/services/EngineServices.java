@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.services;
 
+import io.github.mightycode.mightylib.achievements.IAchievementNotices;
 import io.github.mightycode.mightylib.console.IConsoleService;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
@@ -39,6 +40,10 @@ public final class EngineServices {
     // Always registered, without fallback: the web pages opened in the browser of the player
     public static final ServiceKey<ILinkService> LINKS =
             ServiceKey.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "links"), ILinkService.class);
+
+    // Always registered, without fallback: what tells the player that they got an achievement
+    public static final ServiceKey<IAchievementNotices> ACHIEVEMENT_NOTICES = ServiceKey.of(
+            Identifier.of(Identifier.ENGINE_NAMESPACE, "achievement_notices"), IAchievementNotices.class);
 
     // Only when the player has access to the commands (EngineConfig.setCommandAccess): test it with hasService
     public static final ServiceKey<IConsoleService> CONSOLE =

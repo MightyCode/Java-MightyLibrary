@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.achievements.AchievementNotices;
 import io.github.mightycode.mightylib.console.Console;
 import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
 import io.github.mightycode.mightylib.entities.MapParticlesFactory;
@@ -171,6 +172,8 @@ final class EnginePlugin implements IPlugin {
 
         // No fallback: without SDL, each link says that it was not opened
         registry.services().register(EngineServices.LINKS, engine -> new LinkService(engine, new SystemBrowser()));
+
+        registry.services().register(EngineServices.ACHIEVEMENT_NOTICES, AchievementNotices::new);
 
         if (console) {
             registry.services().register(EngineServices.CONSOLE, engine -> {
