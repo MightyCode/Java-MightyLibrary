@@ -106,6 +106,10 @@ time, so it rolls while the game is paused. [[api:RollingScreen#setSpeed|setSpee
 [[api:RollingScreen#setTextColor|setTextColor]] its look. With
 [[api:Screen#setClosesOnBack|setClosesOnBack(false)]], only its end closes it.
 
+Once Up is released, the content goes up again. For a long text, let the player read at their own pace:
+[[api:RollingScreen#setStopsOnUp|setStopsOnUp(true)]] keeps it still after Up, until Down starts it again. Tell them so
+on the screen: nothing else shows that Down is expected.
+
 For another layout, extend it and place the content yourself, from its top at 0:
 
 [[example:PauseMenu#times]]

@@ -81,11 +81,13 @@ public final class ScreensZone {
         return MenuSounds.On(new MenuScreen().setTitle(title).add("Close"));
     }
 
-    // Longer than the screen: it goes out of it at both ends
+    // Longer than the screen: it goes out of it at both ends; read at the pace of the player after Up
     private static Screen credits() {
-        RollingScreen screen = new RollingScreen().addTitle("MightyLibrary").add("The demo of the engine").addSpace(60);
+        RollingScreen screen = new RollingScreen().setStopsOnUp(true)
+                .addTitle("MightyLibrary").add("The demo of the engine").addSpace(60);
         for (String system : new String[]{"Rendering", "Texts", "Interface", "Sounds", "Physics", "Entities", "Scripts"})
-            screen.addTitle(system).add("Down: faster, up: back\nEscape, Enter or a click: close").addSpace(60);
+            screen.addTitle(system).add("Down: faster, up: back, then still until down\n"
+                    + "Escape, Enter or a click: close").addSpace(60);
         return MenuSounds.On(screen);
     }
 
