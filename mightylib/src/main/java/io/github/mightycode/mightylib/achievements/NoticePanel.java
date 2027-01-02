@@ -43,6 +43,8 @@ final class NoticePanel {
     // Null until the icon of the notice is ready
     private TextureDrawable icon;
     private final Vector2f place = new Vector2f();
+    // The virtual size of the last draw: a scene may change it during a notice
+    private final Vector2i drawnSize = new Vector2i();
 
     NoticePanel(Engine engine, IGUIDrawable background, Color4f textColor, String fontName, String owner) {
         this.engine = engine;
@@ -68,6 +70,10 @@ final class NoticePanel {
     // iconName: held by the owner, null for none
     void display(String title, String label, String iconName, EDirection corner, float fontSize) {
         Vector2i screen = view.window.getWindow().getInfo().getVirtualSizeRef();
+        if (!drawnSize.equals(screen)) {
+            drawnSize.set(screen);
+            view.camera.updateProjection();
+        }
         float size = fontSize > 0 ? fontSize : screen.y / LINES_PER_SCREEN;
         try (Views.Scope ignored = Views.enter(view)) {
             titleText.setFontSize(size).setMaxWidth(screen.x * LONGEST_TEXT).setText(title);

@@ -26,8 +26,8 @@ import java.util.Set;
  *         engine -> new AchievementNotices(engine).setTitle("Trophy").setCorner(EDirection.LeftDown));
  * }</pre>
  *
- * <p>The fonts, the icons and the sound need no batch: the notices load them. Nothing is shown by an engine without
- * window. Main thread.</p>
+ * <p>The font, the icons and the sound need no batch: the notices load them, the font and the sound once, at the first
+ * tick of the engine. Nothing is shown by an engine without window. Main thread.</p>
  */
 public final class AchievementNotices implements IAchievementNotices {
     /** Real seconds a notice lasts by default. */
@@ -59,6 +59,8 @@ public final class AchievementNotices implements IAchievementNotices {
     private NoticePanel panel;
     // The icon held for the notice in progress, null for none
     private String heldIcon;
+    // That of the notice in progress, until it is loaded: a notice of the start comes before it
+    private boolean soundWaits;
     private final Set<String> unknownNames = new HashSet<>();
     private boolean displayFailed;
 
@@ -163,21 +165,31 @@ public final class AchievementNotices implements IAchievementNotices {
         if (engine.isHeadless())
             return;
         prepare();
-        if (!queue.tick(engine.time().realDeltaTime()))
-            return;
-        Achievement next = queue.current();
-        if (next == null) {
-            drop();
-            return;
+        if (queue.tick(engine.time().realDeltaTime())) {
+            Achievement next = queue.current();
+            if (next == null) {
+                drop();
+                return;
+            }
+            holdIcon(next.icon());
+            soundWaits = soundName != null && isKnown(SoundData.class, soundName);
         }
-        holdIcon(next.icon());
-        if (soundName != null && isKnown(SoundData.class, soundName))
-            engine.sound().playOnce(engine.resources().getResource(SoundData.class, soundName));
+        if (soundWaits)
+            playSound();
+    }
+
+    private void playSound() {
+        SoundData sound = engine.resources().getResource(SoundData.class, soundName);
+        if (!sound.isLoaded() && !sound.hasFailed())
+            return;
+        soundWaits = false;
+        engine.sound().playOnce(sound);
     }
 
     // Nothing is announced any more
     private void drop() {
         queue.clear();
+        soundWaits = false;
         holdIcon("");
         if (panel != null)
             panel.unload();
