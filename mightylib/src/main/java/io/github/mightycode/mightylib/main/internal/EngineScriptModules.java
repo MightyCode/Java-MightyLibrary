@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main.internal;
 
+import io.github.mightycode.mightylib.achievements.internal.ScriptAchievements;
 import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityWorld;
@@ -177,6 +178,7 @@ public final class EngineScriptModules {
         ScriptCommands.Register(scripting);
         ScriptRandom.Register(scripting, () -> Engine.current().random());
         ScriptOptions.Register(scripting, () -> Engine.current().options());
+        ScriptAchievements.Register(scripting, () -> Engine.current().achievements());
         ScriptSaves.Register(scripting, () -> Engine.current().saves(),
                 () -> Engine.current().registrations().plugins());
 
