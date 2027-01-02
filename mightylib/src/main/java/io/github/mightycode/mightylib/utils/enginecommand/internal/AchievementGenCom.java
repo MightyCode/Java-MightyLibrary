@@ -147,8 +147,14 @@ final class AchievementGenCom extends BaseCommand {
             if (counter != null)
                 AchievementsAccess.achievements().reset(achievements.get(), counter);
             return achievement == null ? CommandResult.ok(line(counter), json(counter))
-                    : CommandResult.ok(line(achievement), json(achievement));
+                    : CommandResult.ok(line(achievement) + comesBack(achievement), json(achievement));
         });
+    }
+
+    // Its counter stays, for the other achievements that wait for it
+    private String comesBack(Achievement achievement) {
+        return achievement.counter().filter(counter -> achievements.get().value(counter) >= achievement.goal())
+                .map(counter -> ", unlocked again at the next count or start: reset " + counter + " too").orElse("");
     }
 
     private CommandResult resetAll() {

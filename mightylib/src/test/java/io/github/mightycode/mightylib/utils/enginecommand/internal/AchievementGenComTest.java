@@ -94,7 +94,7 @@ class AchievementGenComTest {
     void forgetsOneOrEverything() {
         achievements.add(WINS, 10);
         achievements.unlock(SECRET);
-        ok("achievement reset ten_wins");
+        assertTrue(ok("achievement reset ten_wins").getMessage().contains("reset game:wins too"));
         assertFalse(achievements.isUnlocked(TEN_WINS));
         assertEquals(10, achievements.value(WINS));
         ok("achievement reset wins");
