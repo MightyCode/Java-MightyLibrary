@@ -216,6 +216,7 @@ class Lighting2DShadowEdgeGLTest {
     }
 
     // The light at any height over a floor and beside a wall: the pixels that touch them are lit whole
+    // (the side of a pixel is then just on the border of the floor: a card whose 1.0 / x is a little low entered it)
     @Test
     void noDarkLineAlongAWall(SceneRunner runner) {
         Lighting2DShadowGLTest.ShadowScene scene = start(runner);

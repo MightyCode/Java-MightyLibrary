@@ -72,6 +72,8 @@ int mlFirstOpaque(vec2 start, vec2 delta, int first, int last, ivec2 size) {
 // touch by a corner is entering them.
 // What is crossed depends only on the places of the borders on the way, always worked out alike: a jump over an empty
 // cell of a reduced level goes on from the texel a path read texel by texel would be in.
+// The path ends in the texel of its target, whatever the rounding of these places (1.0 / x is not exact on every card):
+// a target just on a border, as the side of a pixel along a wall, does not enter the texel beyond it.
 float mlFirstCrossed(vec2 light, vec2 target, ivec2 size) {
     vec2 delta = target - light;
     ivec2 way = ivec2(delta.x < 0.0 ? -1 : 1, delta.y < 0.0 ? -1 : 1);
@@ -79,6 +81,7 @@ float mlFirstCrossed(vec2 light, vec2 target, ivec2 size) {
     ivec2 ahead = (way + 1) / 2;
     vec2 pace = vec2(delta.x == 0.0 ? 1e30 : 1.0 / delta.x, delta.y == 0.0 ? 1e30 : 1.0 / delta.y);
     ivec2 texel = ivec2(floor(light));
+    ivec2 goal = ivec2(floor(target));
     bool holding = true;
     int level = 0;
     float at = 0.0;
@@ -99,6 +102,11 @@ float mlFirstCrossed(vec2 light, vec2 target, ivec2 size) {
         ivec2 border = ((texel >> level) + ahead) << level;
         ivec2 beyond = border + ahead - 1;
         vec2 leave = (vec2(border) - light) * pace;
+        // A border the target is not beyond is never met
+        if ((goal.x - beyond.x) * way.x < 0)
+            leave.x = 2.0;
+        if ((goal.y - beyond.y) * way.y < 0)
+            leave.y = 2.0;
         at = min(leave.x, leave.y);
         if (at >= 1.0)
             break;
@@ -115,6 +123,7 @@ float mlFirstCrossed(vec2 light, vec2 target, ivec2 size) {
             texel.x = beyond.x;
         if (leave.y <= at)
             texel.y = beyond.y;
+        texel = way * min(way * texel, way * goal);
         level = holding ? 0 : min(level + 1, ML_SKIP_LEVELS);
     }
     return holding ? -1.0 : 2.0;
