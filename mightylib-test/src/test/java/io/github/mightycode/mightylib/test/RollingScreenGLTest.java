@@ -18,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
 
 /*
- * Texts that go up by themselves: their speed, a direction held, Up that stops them, the end, what closes the screen and its sounds, only
- * what is on the screen drawn, the layout of a game, everything given back.
+ * Texts that go up by themselves: their speed, a direction held, Up that stops them, the end, what closes the screen
+ * and its sounds, only what is on the screen drawn, the layout of a game, everything given back.
  */
 @MightySceneTest(config = RollingScreenGLTest.Config.class, sources = HeardSounds.SCREEN_SOUNDS)
 class RollingScreenGLTest {
