@@ -31,7 +31,7 @@ import java.util.Locale;
  * widgets.
  */
 public final class OptionsZone {
-    private static final float MARGIN = 20, LABEL_WIDTH = 190, ROW = 56, HEIGHT = 40, PREVIEW_TOP = 330;
+    private static final float MARGIN = 20, LABEL_WIDTH = 190, ROW = 44, HEIGHT = 36, PREVIEW_TOP = 226;
 
     private final Scene scene;
     private final EngineOptions options;

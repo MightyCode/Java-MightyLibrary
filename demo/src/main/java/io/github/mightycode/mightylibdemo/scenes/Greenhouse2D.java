@@ -23,6 +23,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandConditio
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
+import io.github.mightycode.mightylibdemo.main.GreenhouseAchievements;
 import io.github.mightycode.mightylibdemo.main.GreenhouseOptions;
 import io.github.mightycode.mightylibdemo.main.GreenhousePlugin;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.BedGrid;
@@ -265,10 +266,13 @@ public class Greenhouse2D extends Scene {
     }
 
     private void deliver(Order order) {
-        if (level.deliver(order))
-            tell("greenhousedeliver", "Delivered: +" + order.pays());
-        else
+        if (!level.deliver(order)) {
             tell("greenhouserefuse", "Too late");
+            return;
+        }
+        tell("greenhousedeliver", "Delivered: +" + order.pays());
+        engine().achievements().unlock(GreenhouseAchievements.FIRST_ORDER);
+        engine().achievements().add(GreenhouseAchievements.ORDERS, 1);
     }
 
     private void sell() { tell("greenhousedeliver", "Sold: +" + level.sellStock()); }
@@ -327,6 +331,7 @@ public class Greenhouse2D extends Scene {
                 .add("Resume")
                 .addKeepingOpen("Options", () -> screens().open(GreenhouseOptionsScreen.IDENTIFIER))
                 .addKeepingOpen("Engine options", () -> screens().open(OptionsScreen.IDENTIFIER))
+                .addKeepingOpen("Achievements", () -> screens().open(look.achievements()))
                 .add("Leave", this::leave));
     }
 
@@ -342,6 +347,8 @@ public class Greenhouse2D extends Scene {
     private void end() {
         ended = true;
         write();
+        // Told again by a season saved over, as it was: what it unlocks is unlocked already
+        engine().achievements().tell(GreenhouseAchievements.SEASON_OVER, level);
         screens().closeAll();
         MenuScreen result = new MenuScreen().setTitle(level.isGoalReached() ? "Goal reached" : "The season is over")
                 .setMessage(level.coins() + " coins of " + GreenhouseLevel.GOAL + ", " + level.delivered() + " of "

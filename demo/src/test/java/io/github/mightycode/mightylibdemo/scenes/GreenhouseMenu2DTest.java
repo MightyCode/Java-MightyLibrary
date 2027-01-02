@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.random.SeededRandom;
 import io.github.mightycode.mightylib.saves.GameSave;
 import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.saves.SlotList;
+import io.github.mightycode.mightylib.scenes.screen.AchievementsScreen;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
@@ -42,7 +43,7 @@ import static org.lwjgl.glfw.GLFW.*;
 // say is in GreenhouseGamesTest, without GL)
 @MightySceneTest(config = DemoTestConfig.class)
 class GreenhouseMenu2DTest {
-    private static final int RESUME = 0, CREATE = 1, PLAY = 2, DELETE = 3;
+    private static final int RESUME = 0, CREATE = 1, PLAY = 2, DELETE = 3, ACHIEVEMENTS = 5;
 
     private SceneRunner runner;
     private GameSaves saves;
@@ -192,6 +193,17 @@ class GreenhouseMenu2DTest {
         press(GLFW_KEY_ESCAPE);
         runner.untilLoaded();
         assertInstanceOf(Menu2D.class, runner.scene());
+    }
+
+    @Test
+    void theAchievementsAreListed(SceneRunner runner) throws IOException {
+        with(runner);
+        open();
+        click(button(ACHIEVEMENTS));
+        assertInstanceOf(AchievementsScreen.class, menu.screens().top());
+        press(GLFW_KEY_ESCAPE);
+        assertTrue(menu.screens().isEmpty());
+        assertSame(menu, runner.scene());
     }
 
     @Test

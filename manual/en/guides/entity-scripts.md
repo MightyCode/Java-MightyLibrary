@@ -110,7 +110,8 @@ the player when it is false) and `local x, y, side, entity = physics.rayCast(fro
 `sound.playAt(name, x, y)` (a sound played once and forgotten, [below](#the-sounds-of-an-entity)), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
 and `camera.position()`, `random.effects(min, max)` (a draw that changes nothing in those of the game, which
 `math.random` takes: [Random draws](random.md#in-a-script)), `options.get("cards:hints")` (what the player set:
-[Options of the player](player-options.md)), `save.get("cards:gems")` and `tiles.clear("Ground", 12, 4)`
+[Options of the player](player-options.md)), `achievements.unlock("cards:bluff")`
+([Achievements](achievements.md#in-a-script)), `save.get("cards:gems")` and `tiles.clear("Ground", 12, 4)`
 ([The save and the tiles](#the-save-and-the-tiles)), and at the top of the file
 `tweaks` and `commands` (below). The page [Lua API](../reference/lua-api.md)
 lists all of them with their arguments; `lua api` lists those of your game too.

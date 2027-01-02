@@ -9,9 +9,11 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.screen.AchievementsScreen;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.scenes.MenuSounds;
 import org.joml.Vector2f;
 
 /** The look the scene and its panels share: the scene makes it and unloads it after them. */
@@ -35,6 +37,14 @@ public final class GreenhouseLook {
         Button button = new Button(context, buttons).setText(label).setPosition(x, y).setSize(width, height);
         button.text().setFont(EngineResources.PIXEL_FONT).setFontSize(SMALL);
         return button;
+    }
+
+    /** The list of the achievements, in the colors of the game. */
+    public AchievementsScreen achievements() {
+        AchievementsScreen screen = new AchievementsScreen().setFont(EngineResources.PIXEL_FONT).setFontSize(SMALL)
+                .setStyle(buttons);
+        screen.setVeil(PANEL);
+        return MenuSounds.On(screen);
     }
 
     /** By its top left corner. */

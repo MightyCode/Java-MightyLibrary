@@ -45,6 +45,8 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
   to the next, given back their defaults.
 - [Keys and buttons of the player](player-controls.md): let the player change the inputs of the actions, say which ones
   may share a key, show the right one in your texts.
+- [Achievements](achievements.md): declare them, count towards them, unlock them in the case you describe, show the
+  notice and the list.
 - [Tweak values in game](tweak-values.md): change the fixed values of your game while it runs, and keep the ones you
   found.
 - [Units of the world](world-units.md): count the world in tiles, size images, texts and SVG drawings in pixels, give an

@@ -10,6 +10,7 @@ import static io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis.N
 import static io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis.POSITIVE;
 import static org.lwjgl.glfw.GLFW.*;
 
+import io.github.mightycode.mightylib.achievements.AchievementNotices;
 import io.github.mightycode.mightylib.algorithms.wavefunctioncollapse.WaveCollapseRulesLoader;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.inputType.AxisBinding;
@@ -125,6 +126,10 @@ public class DemoPlugin implements IPlugin {
         registerInputs(registry);
         DemoOptions.Register(registry);
         DemoInventory.Register(registry);
+        DemoAchievements.Register(registry);
+        // Those of the engine, with a bell: the one of the orders of Greenhouse2D
+        registry.services().replace(EngineServices.ACHIEVEMENT_NOTICES,
+                engine -> new AchievementNotices(engine).setSound("greenhouseorder"));
         // The one of the engine, with the sounds of the other menus
         registry.screens().replace(OptionsScreen.IDENTIFIER, OptionsScreen.class,
                 () -> MenuSounds.On(new OptionsScreen()), "The options of the player");

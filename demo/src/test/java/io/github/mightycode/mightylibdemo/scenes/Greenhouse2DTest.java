@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.achievements.EngineAchievements;
 import io.github.mightycode.mightylib.graphics.gui.Button;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
 import io.github.mightycode.mightylib.inputs.Gamepad;
@@ -13,10 +14,12 @@ import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
+import io.github.mightycode.mightylibdemo.main.GreenhouseAchievements;
 import io.github.mightycode.mightylibdemo.main.GreenhouseOptions;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.BedGrid;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.BedScreen;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.CatalogScreen;
+import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedAct;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedSize;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EBedState;
 import io.github.mightycode.mightylibdemo.scenes.greenhouse.EGreenhousePhase;
@@ -239,7 +242,11 @@ class Greenhouse2DTest {
         for (int i = 0; i < level.orders().size(); ++i)
             assertEquals(level.canDeliver(level.orders().get(i)), panel.buttons().get(i).isEnabled());
         int coins = level.coins();
+        EngineAchievements achievements = runner.engine().engine().achievements();
+        assertTrue(runner.execute("achievement reset --all").isSuccess());
         press(GLFW_KEY_ENTER);
+        assertTrue(achievements.isUnlocked(GreenhouseAchievements.FIRST_ORDER));
+        assertEquals(1, achievements.value(GreenhouseAchievements.ORDERS));
         assertEquals(coins + order.pays(), level.coins());
         assertEquals(1, level.delivered());
         assertEquals(level.orders().size(), panel.buttons().size());
@@ -341,6 +348,41 @@ class Greenhouse2DTest {
         assertTrue(screens.isEmpty());
         assertEquals(EGreenhousePhase.SEASON, level.phase());
         assertEquals(GreenhouseLevel.BEDS, level.count(EBedState.EMPTY), "the press planted nothing");
+    }
+
+    // By the rules of the game as they are: each season told with its greenhouse
+    @Test
+    void aSeasonAtItsGoalWithoutAWitheredPlantIsAnAchievement(SceneRunner runner) {
+        runner.engine().run(() -> runner.engine().engine().options().set(GreenhouseOptions.SEASON, 180));
+        open(runner);
+        assertTrue(runner.execute("achievement reset --all").isSuccess());
+        EngineAchievements achievements = runner.engine().engine().achievements();
+        playSeason(true);
+        assertTrue(level.isGoalReached(), level::trace);
+        assertFalse(achievements.isUnlocked(GreenhouseAchievements.GREEN_THUMB), "a plant left to wither");
+
+        press(GLFW_KEY_ENTER);
+        assertEquals(EGreenhousePhase.SEASON, level.phase());
+        playSeason(false);
+        assertTrue(level.isGoalReached(), level::trace);
+        assertTrue(achievements.isUnlocked(GreenhouseAchievements.GREEN_THUMB));
+    }
+
+    // Lettuces sold as soon as they are ripe, until the goal is well behind, then nothing but the plant left
+    private void playSeason(boolean leavesAPlant) {
+        while (level.coins() < GreenhouseLevel.GOAL + 20 && level.phase() == EGreenhousePhase.SEASON) {
+            int beds = Math.min(20, level.coins() / Seed.LETTUCE.price());
+            for (int bed = 0; bed < beds; ++bed)
+                assertEquals(EBedAct.PLANTED, level.act(bed));
+            pass(Seed.LETTUCE.growth() + 0.1f);
+            for (int bed = 0; bed < beds; ++bed)
+                assertEquals(EBedAct.HARVESTED, level.act(bed));
+            level.sellStock();
+        }
+        if (leavesAPlant)
+            level.act(0);
+        pass(level.secondsLeft() + 0.1f);
+        assertEquals(EGreenhousePhase.RESULT, level.phase());
     }
 
     @Test
