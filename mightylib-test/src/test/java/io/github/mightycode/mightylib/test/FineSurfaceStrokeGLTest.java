@@ -215,11 +215,12 @@ class FineSurfaceStrokeGLTest {
     }
 
     @Test
-    @Disabled("The radii of RoundedRectangleRenderer start at new Vector4f(), whose w is 1: the bottom left corner is"
-            + " rounded (docs/limites.md, Chemins vectoriels)")
     void aRoundedRectangleIsSharpByDefault(SceneRunner runner) {
-        start(runner, scene -> assertEquals(new Vector4f(0f, 0f, 0f, 0f),
-                new RoundedRectangleRenderer().getCornerRadii()));
+        start(runner, scene -> {
+            RoundedRectangleRenderer rectangle = new RoundedRectangleRenderer();
+            scene.shapes.add(rectangle);
+            assertEquals(new Vector4f(0f, 0f, 0f, 0f), rectangle.getCornerRadii());
+        });
     }
 
     @Test
