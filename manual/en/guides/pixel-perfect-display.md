@@ -114,16 +114,18 @@ once. The engine has no such option by itself: the steps are a choice of style, 
 
 The card fills the pixels of the window instead of those of the small picture: 25 times more at a factor of 5. The
 pixel art costs little for each of them, the light keeps its small picture, the full screen effects grow the most. A
-whole game (three backgrounds, lights, shadows, a glow on the full screen), on a GeForce RTX 4080 SUPER:
+whole game (three backgrounds, lights, shadows, a glow on the full screen), on a large card, a GeForce RTX 4080 SUPER,
+and on a small one, the graphics chip inside a Ryzen 7 7800X3D processor:
 
-| Window | `VIRTUAL` | `WINDOW` |
-|---|---|---|
-| 960 x 540 (factor 2) | 0.13 ms | 0.16 ms |
-| 1920 x 1080 (factor 4) | 0.15 ms | 0.32 ms |
-| 2400 x 1350 (factor 5) | 0.18 ms | 0.48 ms |
+| Window | Large card, `VIRTUAL` | Large card, `WINDOW` | Small card, `VIRTUAL` | Small card, `WINDOW` |
+|---|---|---|---|---|
+| 960 x 540 (factor 2) | 0.13 ms | 0.16 ms | 1.1 ms | 2.5 ms |
+| 1920 x 1080 (factor 4) | 0.15 ms | 0.32 ms | 2.1 ms | 11.3 ms |
+| 2400 x 1350 (factor 5) | 0.18 ms | 0.48 ms | 3.0 ms | 18.0 ms |
 
-A frame at 60 images per second has 16.7 ms. A small card takes many times longer: measure your game on the smallest
-one you aim at, with `stats frameGpuMs`, the time of the card for a frame. A card with little to do slows down, and
+A frame at 60 images per second has 16.7 ms: the small card keeps them at a factor of 4, no longer at 5, where the
+full screen effects alone take 7 ms. This is why the player should have the choice. Measure your game on the smallest
+card you aim at, with `stats frameGpuMs`, the time of the card for a frame. A card with little to do slows down, and
 its milliseconds grow: compare the two surfaces in the same run.
 
 The scene `Submarine2D` of the [demo](../reference/demo-scenes.md) is this game: its pause has the option.
