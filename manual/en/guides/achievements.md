@@ -24,7 +24,7 @@ That is all: it is written at once, and a notice comes in a corner of the window
 
 | Declared by | Unlocked | For |
 |---|---|---|
-| `Achievement.of` | by your code, with [[api:EngineAchievements#unlock\|unlock]] | one place of the game: a door, the end of a chapter |
+| `Achievement.of` | by your code, with [[api:EngineAchievements#unlock]] | one place of the game: a door, the end of a chapter |
 | `Achievement.counted` | when a counter reaches a number | ten wins, a thousand coins |
 | `Achievement.when` | when a fact answers a condition | a win *without a card left*, a boss beaten *in less than a minute* |
 

@@ -18,7 +18,7 @@ public final class DemoAchievements {
 
     // Unlocked by the code of the game
     public static final Achievement FIRST_JUMP = Achievement.of("demo:first_jump").label("Off the ground")
-            .description("Jump once").icon("slime");
+            .description("Jump once").icon("throwEarth");
     // The same counter at three goals
     public static final Achievement JUMPS_5 = jumps(5, "Hopper");
     public static final Achievement JUMPS_20 = jumps(20, "Jumper");
@@ -31,7 +31,7 @@ public final class DemoAchievements {
 
     private static Achievement jumps(int goal, String label) {
         return Achievement.counted("demo:jumps_" + goal, JUMPS, goal).label(label)
-                .description("Jump " + goal + " times").icon("slime");
+                .description("Jump " + goal + " times").icon("throwEarth");
     }
 
     static void Register(EngineRegistry registry) {

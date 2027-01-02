@@ -144,3 +144,31 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/achievements`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », correction des erreurs trouvées (question seulement pour un choix 50/50), docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** (2027-01-02) : les six étapes, sur `feature/achievements`, un commit par étape, puis les corrections des dernières vérifications.
+
+**Écarts au plan et raison**
+- Fichier sur `JsonFile` (qui s'appuie sur `SafeFile`) : format, copie et verrou y sont déjà.
+- Appel depuis un écouteur ou une condition : l'état change tout de suite, seule son **annonce** attend la fin de celles en cours. Un `isUnlocked` juste après un `unlock` dit toujours vrai.
+- Succès qui nomme un compteur non déclaré : erreur du registre au gel, plutôt qu'au premier appel. Écouteur ou condition qui lève : les autres sont appelés, l'exception est relancée à la fin en mode strict.
+- Commandes `unlock` et `add` pendant une suspension : une erreur, au lieu d'un « ok » sans effet. Rejeu d'avant ce champ : WARNING seulement si le jeu déclare des succès ou des compteurs.
+- Module Lua sans colle écrite en Lua : ses fonctions sont de simples fonctions Java.
+- Objets GL de l'annonce libérés après la dernière d'une suite, pas seulement dans `unload` : sinon ils comptent comme une fuite de la scène quittée. Le kit abandonne les annonces en attente dans `toEmptyScene`.
+- Une image longue compte 0,25 s au plus pour une annonce : un chargement ne l'avale pas.
+- Code commun avec `OptionsScreen` extrait dans `ScreenParts` (package-private), **accepté par l'utilisateur** ; ni l'API ni l'aspect d'`OptionsScreen` ne changent.
+- Écran de liste : `setNoneLabel` et `setDayFormat` en plus ; icônes chargées après l'ouverture, pour ne pas la retarder.
+- Serre : « sans plante fanée » regarde les bacs à la fin de la saison (une plante fanée débarrassée avant ne compte pas), parce que les règles du jeu ne sont pas réécrites. Le fait est signalé de nouveau quand une saison finie est rouverte : sans effet, le succès est déjà obtenu.
+- L'écran montre tous les succès déclarés (dans la démo, ceux de la serre avec ceux des autres scènes) : `limites.md`, « Succès ».
+
+**Vérifié**
+- Suite complète sur `cfece9618` : un échec, `LuaGenComTest` (la liste des modules Lua attendue par le test n'avait pas `achievements`), qui a arrêté Maven au module `mightylib` (6 284 tests). Test corrigé et relancé avec tous ceux du kit (926), de la démo (581) et des exemples (140) : aucun échec. Après le changement d'une icône de la démo : `SaveSlots2DTest`, `DemoScenesSmokeGLTest`, `DemoHeadlessTest`.
+- Tests des outils (281) et `manual.py build` (après un lien du guide corrigé) : sans erreur.
+- En jeu, `scenario.py` : cinq sauts dans `SaveSlots2D` débloquent deux succès, annonce et liste vues sur capture, fichier écrit, aucune fuite (`leakcheck`), aucune erreur ; `Greenhouse2D` se charge.
+- Critère de fin : mod sur un fait du jeu (`AchievementsSectionTest`), fausse plateforme ajoutée au second lancement (`HeadlessEngineTest`).
+
+**À vérifier à la main**
+- `SaveSlots2D`, zone `achievements` : J cinq fois, deux annonces à la suite, leur son ; les mêmes par-dessus la pause ; G (dé) jusqu'au six et au un (succès caché) ; U suspend.
+- L ouvre la liste : clavier, souris et molette, manette.
+- `Greenhouse2D` : une saison jouée jusqu'au but ; la liste depuis le menu et depuis la pause.
+- Jeu relancé : succès et compteurs retrouvés.
