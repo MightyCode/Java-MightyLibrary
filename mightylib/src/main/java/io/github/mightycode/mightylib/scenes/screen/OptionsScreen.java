@@ -68,7 +68,7 @@ public final class OptionsScreen extends Screen {
     // Of the height of a line of text: a row of the screen, and the space between its parts
     private static final float ROW = 1.4f, GAP = 0.4f;
     // Of the opacity of the texts
-    private static final float DIMMED = 0.4f, FAINT = 0.15f, SOFT = 0.3f;
+    private static final float DIMMED = ScreenParts.DIMMED, FAINT = ScreenParts.FAINT, SOFT = ScreenParts.SOFT;
     // Of text kept for the description of a page with a block, which writes more than the ones of its options
     private static final float BLOCK_LINES = 2;
     // Real seconds between two readings of the lists of the machine
@@ -99,6 +99,7 @@ public final class OptionsScreen extends Screen {
     // What the widgets show: the values that wait for apply, over those of the engine
     private OptionDraft draft;
     private OptionWidgetLook look;
+    private ScreenParts parts;
     // Those the game did not give, unloaded by the screen
     private ButtonStyle ownButtonStyle, ownWidgetStyle, markStyle;
     private SliderStyle ownSliderStyle;
@@ -310,9 +311,10 @@ public final class OptionsScreen extends Screen {
     protected void launch() {
         options = engine().options();
         draft = options.draft();
+        parts = new ScreenParts(this, textColor, fontName);
         makeStyles();
-        titleText = text(EDirection.Up, ETextAlignment.Center).setText(title);
-        descriptionText = text(EDirection.Up, ETextAlignment.Center);
+        titleText = parts.text(EDirection.Up, ETextAlignment.Center).setText(title);
+        descriptionText = parts.text(EDirection.Up, ETextAlignment.Center);
         moreBefore = mark("<");
         moreAfter = mark(">");
         highlight = new ColorDrawable(faded(FAINT));
@@ -341,11 +343,11 @@ public final class OptionsScreen extends Screen {
     }
 
     private void makeStyles() {
-        markStyle = plainStyle();
+        markStyle = parts.plainStyle();
         if (style == null) {
-            ownButtonStyle = plainStyle().setTextDecoration(EGUIState.HOVERED, "> ", " <");
+            ownButtonStyle = parts.buttonStyle();
             // Its row shows that a widget is selected
-            ownWidgetStyle = plainStyle();
+            ownWidgetStyle = parts.plainStyle();
         }
         if (sliderStyle == null) {
             ownSliderStyle = new SliderStyle().setBar(new ColorDrawable(faded(SOFT)))
@@ -362,35 +364,11 @@ public final class OptionsScreen extends Screen {
                 .setFontSize(fontSizeNow()).setInputs(drivers());
     }
 
-    private ButtonStyle plainStyle() {
-        return new ButtonStyle().setPadding(0, 0, 0, 0).setTextColor(EGUIState.NORMAL, textColor)
-                .setTextColor(EGUIState.DISABLED, faded(DIMMED));
-    }
+    private Color4f faded(float opacity) { return parts.faded(opacity); }
 
-    private Color4f faded(float opacity) {
-        Color4f color = textColor.copy();
-        color.setA(color.getA() * opacity);
-        return color;
-    }
+    private Button button(String label) { return parts.button(label, style != null ? style : ownButtonStyle); }
 
-    private Text text(EDirection reference, ETextAlignment alignment) {
-        Text text = new Text();
-        text.setReferenceCamera(screenCamera2D());
-        if (fontName != null)
-            text.setFont(fontName);
-        return text.setColor(textColor).setAlignment(alignment).setReference(reference);
-    }
-
-    private Button button(String label) { return button(label, style != null ? style : ownButtonStyle); }
-
-    private Button mark(String label) { return (Button) button(label, markStyle).setVisible(false); }
-
-    private Button button(String label, ButtonStyle style) {
-        Button button = new Button(context(), style).setText(label);
-        if (fontName != null)
-            button.text().setFont(fontName);
-        return button;
-    }
+    private Button mark(String label) { return (Button) parts.button(label, markStyle).setVisible(false); }
 
     private void findPages() {
         for (String name : options.pages()) {
@@ -473,11 +451,11 @@ public final class OptionsScreen extends Screen {
         float gap = size * 2, total = -gap;
         List<Button> shown = shownButtons();
         for (Button button : shown)
-            total += widthOf(button) + gap;
+            total += ScreenParts.widthOf(button) + gap;
         float x = (laidWidth - total) * 0.5f;
         for (Button button : shown) {
-            button.setPosition(x, buttonsTop).setSize(widthOf(button), line * ROW);
-            x += widthOf(button) + gap;
+            button.setPosition(x, buttonsTop).setSize(ScreenParts.widthOf(button), line * ROW);
+            x += ScreenParts.widthOf(button) + gap;
         }
     }
 
@@ -488,13 +466,6 @@ public final class OptionsScreen extends Screen {
                 shown.add(button);
         }
         return shown;
-    }
-
-    // With what the style writes around the label while it is selected
-    private static float widthOf(Button button) {
-        ButtonStyle style = button.style();
-        return button.text().measureWidth(style.textPrefix(EGUIState.HOVERED) + button.label()
-                + style.textSuffix(EGUIState.HOVERED)) + style.paddingLeft() + style.paddingRight();
     }
 
     // The tabs in a line, which slides when they do not fit: this one with a neighbor on each side, else with the one
@@ -528,7 +499,7 @@ public final class OptionsScreen extends Screen {
         boolean full = false;
         for (int i = 0; i < tabs.size(); ++i) {
             Button tab = tabs.get(i);
-            float tabWidth = widthOf(tab);
+            float tabWidth = ScreenParts.widthOf(tab);
             // The first one is shown even wider than the line
             full = full || i > firstTab && x + tabWidth > end + 0.01f;
             tab.setVisible(i >= firstTab && !full);
@@ -546,7 +517,7 @@ public final class OptionsScreen extends Screen {
     private float widthOfTabs(int first, int last) {
         float total = 0;
         for (int i = first; i <= last; ++i)
-            total += widthOf(tabs.get(i)) + (i > first ? size : 0);
+            total += ScreenParts.widthOf(tabs.get(i)) + (i > first ? size : 0);
         return total;
     }
 
@@ -1114,8 +1085,8 @@ public final class OptionsScreen extends Screen {
         Row(Option<T> option) {
             this.option = option;
             widget = look.widget(option, value -> choose(option, value));
-            label = text(EDirection.Left, ETextAlignment.Left).setFontSize(size).setText(option.label());
-            text = widget.showsText() ? null : text(EDirection.Right, ETextAlignment.Right).setFontSize(size);
+            label = parts.text(EDirection.Left, ETextAlignment.Left).setFontSize(size).setText(option.label());
+            text = widget.showsText() ? null : parts.text(EDirection.Right, ETextAlignment.Right).setFontSize(size);
         }
 
         @Override

@@ -39,6 +39,7 @@ import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.SceneManager;
+import io.github.mightycode.mightylib.scenes.screen.AchievementsScreen;
 import io.github.mightycode.mightylib.scenes.screen.ControlsBlock;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.scenes.screen.internal.EngineOptionWidgets;
@@ -155,6 +156,8 @@ final class EnginePlugin implements IPlugin {
         registry.options().block(ControlType.class, ControlsBlock::new);
         registry.screens().register(OptionsScreen.IDENTIFIER, OptionsScreen.class, OptionsScreen::new,
                 "The options of the player, by page");
+        registry.screens().register(AchievementsScreen.IDENTIFIER, AchievementsScreen.class, AchievementsScreen::new,
+                "The achievements of the player");
 
         registry.services().register(EngineServices.SOUND,
                         engine -> new SoundService(engine.resources(), GainTree(engine),
