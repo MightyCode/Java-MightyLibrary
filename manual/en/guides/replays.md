@@ -49,7 +49,7 @@ must come from the engine:
 | the [streams of draws](random.md): `engine.random().game()` | `Math.random()`, `new Random()` |
 | the [time of the game](game-time.md): `deltaTime()` | `System.nanoTime()`, the date |
 | the inputs of the scene | GLFW called directly |
-| the save, the options, the files of the player | another file that changes between two runs, the network |
+| the save, the options, the [achievements](achievements.md), the files of the player | another file that changes between two runs, the network |
 
 Beware also of a task of a worker: the tick where its result comes is not the same twice. Start it in the loading of the
 scene, or make the rules wait for it for a fixed number of ticks.
@@ -84,9 +84,9 @@ tester becomes a test too:
 
 ## What a replay does to the player
 
-Nothing. During a replay, the save, the options and the files are those the scene had found. What it writes stays in
-memory and is forgotten at the next scene, where those of the player come back. The web pages the scene opens
-([[api:ILinkService]]) are not opened again.
+Nothing. During a replay, the save, the options, the achievements and the files are those the scene had found. What it
+writes or unlocks stays in memory and is forgotten at the next scene, where those of the player come back. The web pages
+the scene opens ([[api:ILinkService]]) are not opened again.
 
 ## Limits
 
