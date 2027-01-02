@@ -6,9 +6,10 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * What a plugin registers, by section (resources, commands, inputs, scenes, screens, options, services, shaders,
- * lifecycle, physics, saves...), during IPlugin.register only. Each plugin gets its own registry, bound to its namespace: it registers
- * identifiers of its namespace only, and replaces those of the others explicitly (replace). Pure data: no GL, no engine.
+ * What a plugin registers, by section (resources, commands, inputs, scenes, screens, options, achievements, services,
+ * shaders, lifecycle, physics, saves...), during IPlugin.register only. Each plugin gets its own registry, bound to its
+ * namespace: it registers identifiers of its namespace only, and replaces those of the others explicitly (replace).
+ * Pure data: no GL, no engine.
  */
 public final class EngineRegistry {
     private final Registrations registrations;
@@ -19,6 +20,7 @@ public final class EngineRegistry {
     private final ScenesSection scenes;
     private final ScreensSection screens;
     private final OptionsSection options;
+    private final AchievementsSection achievements;
     private final ServicesSection services;
     private final ShadersSection shaders;
     private final LifecycleSection lifecycle;
@@ -37,6 +39,7 @@ public final class EngineRegistry {
         scenes = new ScenesSection(registrations, this);
         screens = new ScreensSection(registrations, this);
         options = new OptionsSection(registrations, this);
+        achievements = new AchievementsSection(registrations, this);
         services = new ServicesSection(registrations, this);
         shaders = new ShadersSection(registrations, namespace);
         lifecycle = new LifecycleSection(registrations, namespace);
@@ -132,6 +135,12 @@ public final class EngineRegistry {
     public OptionsSection options() {
         registrations.checkOpen();
         return options;
+    }
+
+    /** The achievements of the player and what they count, kept whatever the save played (Engine.achievements). */
+    public AchievementsSection achievements() {
+        registrations.checkOpen();
+        return achievements;
     }
 
     public ServicesSection services() {

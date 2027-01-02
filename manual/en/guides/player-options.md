@@ -286,6 +286,7 @@ Two engines on the same folder are two runs of the game:
 ## See also
 
 - [Screens over a scene](screens.md): open the options from the pause.
+- [Achievements](achievements.md): what the player has done, kept the same way.
 - [Sounds](sounds.md): the volume of the player and the gain of the game.
 - [Tweak values in game](tweak-values.md): the values you tune, not the player.
 - [Demo scenes](../reference/demo-scenes.md): `SaveSlots2D`, an option of each type; `Windows2D`, those of the display.

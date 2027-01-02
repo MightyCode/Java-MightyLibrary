@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.achievements.IAchievementNotices;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.utils.KitGraphicsAccess;
 import io.github.mightycode.mightylib.inputs.IInputManager;
@@ -15,6 +16,7 @@ import io.github.mightycode.mightylib.replay.ReplayReport;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
+import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import org.joml.Vector2i;
 import org.json.JSONArray;
@@ -122,8 +124,8 @@ public final class SceneRunner {
     /**
      * Back to the empty scene, loaded: what the previous scene held is released, the GPU objects whose deletion waits
      * for frames the GPU may still draw (places of SVG images) deleted too, the musics that stop in a fade ended (10
-     * seconds of the engine at most). A music the scene did not stop goes on, its resources still referenced
-     * ({@link #resetMusic}).
+     * seconds of the engine at most), the notices of the achievements dropped. A music the scene did not stop goes on,
+     * its resources still referenced ({@link #resetMusic}).
      */
     public SceneRunner toEmptyScene() {
         start(EmptyTestScene::new).untilLoaded();
@@ -133,10 +135,22 @@ public final class SceneRunner {
             double end = engine.time() + MUSIC_FADE_WAIT;
             while (isMusicLeaving() && engine.time() < end)
                 engine.step();
+            dropNotices();
         } finally {
             engine.exit();
         }
         return this;
+    }
+
+    // That of an achievement the scene unlocked lasts longer than it: it is no leak
+    private void dropNotices() {
+        if (!engine.engine().hasService(EngineServices.ACHIEVEMENT_NOTICES))
+            return;
+        IAchievementNotices notices = engine.engine().service(EngineServices.ACHIEVEMENT_NOTICES);
+        if (notices.isShown()) {
+            notices.setShown(false);
+            notices.setShown(true);
+        }
     }
 
     private boolean isMusicLeaving() {

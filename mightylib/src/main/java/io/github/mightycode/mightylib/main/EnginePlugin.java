@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.achievements.AchievementNotices;
 import io.github.mightycode.mightylib.console.Console;
 import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
 import io.github.mightycode.mightylib.entities.MapParticlesFactory;
@@ -38,6 +39,7 @@ import io.github.mightycode.mightylib.resources.particles.ParticleEffectData;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scenes.SceneManager;
+import io.github.mightycode.mightylib.scenes.screen.AchievementsScreen;
 import io.github.mightycode.mightylib.scenes.screen.ControlsBlock;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.scenes.screen.internal.EngineOptionWidgets;
@@ -154,6 +156,8 @@ final class EnginePlugin implements IPlugin {
         registry.options().block(ControlType.class, ControlsBlock::new);
         registry.screens().register(OptionsScreen.IDENTIFIER, OptionsScreen.class, OptionsScreen::new,
                 "The options of the player, by page");
+        registry.screens().register(AchievementsScreen.IDENTIFIER, AchievementsScreen.class, AchievementsScreen::new,
+                "The achievements of the player");
 
         registry.services().register(EngineServices.SOUND,
                         engine -> new SoundService(engine.resources(), GainTree(engine),
@@ -171,6 +175,8 @@ final class EnginePlugin implements IPlugin {
 
         // No fallback: without SDL, each link says that it was not opened
         registry.services().register(EngineServices.LINKS, engine -> new LinkService(engine, new SystemBrowser()));
+
+        registry.services().register(EngineServices.ACHIEVEMENT_NOTICES, AchievementNotices::new);
 
         if (console) {
             registry.services().register(EngineServices.CONSOLE, engine -> {

@@ -1,19 +1,23 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.achievements.EngineAchievements;
 import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.options.EngineOptions;
 import io.github.mightycode.mightylib.resources.sound.MusicData;
 import io.github.mightycode.mightylib.saves.GameSaves;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.screen.AchievementsScreen;
 import io.github.mightycode.mightylib.scenes.screen.MenuScreen;
 import io.github.mightycode.mightylib.scenes.screen.OptionsScreen;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoAchievements;
 import io.github.mightycode.mightylibdemo.main.DemoInventory;
 import io.github.mightycode.mightylibdemo.main.DemoOptions;
 import io.github.mightycode.mightylibdemo.scenes.duel.DuelTank;
 import io.github.mightycode.mightylibdemo.scenes.resources.LoadingZone;
+import io.github.mightycode.mightylibdemo.scenes.saves.AchievementsZone;
 import io.github.mightycode.mightylibdemo.scenes.saves.GroundZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.MusicZone;
 import io.github.mightycode.mightylibdemo.scenes.sound.TravellingMusic;
@@ -247,6 +251,34 @@ final class SmokeCases {
                         WaitForSlots(runner, scene);
                         runner.key(GLFW.GLFW_KEY_DELETE, 1).frames(2);
                         assertFalse(saves.exists(SaveSlots2D.EXIT_SLOT));
+                    }),
+            scene(SaveSlots2D.class, "The achievements of the demo: unlocked, counted, told, suspended, then listed over "
+                    + "the scene")
+                    .variant("achievements")
+                    .afterSteps(runner -> {
+                        EngineAchievements achievements = runner.engine().engine().achievements();
+                        assertTrue(runner.execute("achievement reset --all").isSuccess());
+                        AchievementsZone zone = ((SaveSlots2D) runner.scene()).achievements();
+                        for (int i = 0; i < 5; ++i)
+                            runner.key(SaveSlots2D.JUMP, 1).frames(2);
+                        assertTrue(achievements.isUnlocked(DemoAchievements.FIRST_JUMP));
+                        assertTrue(achievements.isUnlocked(DemoAchievements.JUMPS_5));
+                        runner.key(SaveSlots2D.SUSPEND, 1).frames(2).key(SaveSlots2D.JUMP, 1).frames(2);
+                        runner.engine().run(() -> zone.tell(6));
+                        assertEquals(5, achievements.value(DemoAchievements.JUMPS), zone::state);
+                        assertFalse(achievements.isUnlocked(DemoAchievements.LUCKY));
+                        runner.key(SaveSlots2D.SUSPEND, 1).frames(2);
+                        runner.engine().run(() -> zone.tell(6));
+                        assertTrue(achievements.isUnlocked(DemoAchievements.LUCKY));
+                        assertFalse(achievements.isUnlocked(DemoAchievements.UNLUCKY));
+
+                        runner.key(SaveSlots2D.LIST, 1).frames(3);
+                        assertInstanceOf(AchievementsScreen.class, runner.scene().screens().top());
+                        // For the list, not for the scene
+                        runner.key(SaveSlots2D.JUMP, 1).frames(2).key(GLFW.GLFW_KEY_ESCAPE, 1).frames(3);
+                        assertEquals(5, achievements.value(DemoAchievements.JUMPS));
+                        assertInstanceOf(SaveSlots2D.class, runner.scene());
+                        assertTrue(runner.scene().screens().isEmpty());
                     }),
             scene(SaveSlots2D.class, "A slot of the version 1 converted, its original kept then put back, and a save of "
                     + "the next version refused")

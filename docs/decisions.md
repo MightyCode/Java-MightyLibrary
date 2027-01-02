@@ -122,6 +122,15 @@ Pourquoi tel choix a été fait, pour ne pas le rediscuter. Une section par syst
 - **Alt+Entrée ne demande pas de confirmation** : la même touche défait ce qu'elle a fait, et elle ne va que vers un mode déjà gardé.
 - **Lua lit, ne change pas** : les réglages changent dans un menu, sur demande du joueur.
 
+## Succès (`achievements.md`)
+- **La condition s'écrit dans le succès, le jeu signale des faits** (2027-01-02) : le jeu dit une fois ce qui arrive, avec son contexte ; chaque succès déclare le cas qui l'intéresse. Aucune condition dispersée dans le jeu, et un mod s'y branche sans toucher à son code. Un succès direct (`unlock`) reste possible pour un cas unique.
+- **Les compteurs sont au joueur, toutes parties confondues** : un appel fait avancer les paliers 10, 100 et 1000, et un succès ajouté par une mise à jour tient compte du passé. Un compteur se nourrit lui-même d'un fait (`counts`) : pas de quatrième forme de succès.
+- **Ce qui ne vaut que pour une partie reste au jeu** (temps, morts de cette partie), dans sa sauvegarde, et arrive par le contexte d'un fait.
+- **Le jeu décide quand suspendre** (`setSuspended`) : triches, entraînement. Le moteur ne suspend rien de lui-même, et la marque « a triché » est dans la partie du jeu.
+- **La vérité est le fichier du joueur, hors des parties** : effacer ou recharger une partie ne retire pas un succès. Aucune protection contre un fichier modifié à la main : le joueur possède ses fichiers.
+- **Pas d'interface de plateforme** : une plateforme est un plugin qui lit `list()` au démarrage puis écoute `onUnlocked`. Une interface commune se déduira d'implémentations réelles, comme pour Discord.
+- **Un rejeu ne débloque rien pour de vrai** : il part de l'état de son enregistrement, sans annonce, écouteur ni fichier ; l'état réel revient à la scène suivante.
+
 ## Son (`son.md`)
 - **Un son et une voix sont deux choses** (2026-12-22) : le jeu lance autant de sons qu'il veut, un budget fixe de voix fait entendre les plus importants (modèle de FMOD et de Wwise). Un son qui dure continue en silence et revient à sa position ; un son court abandonné ne revient pas (sa fin seule ne veut rien dire). Écartés : une source OpenAL par son (plafond du périphérique atteint sans prévenir) et un pool à part pour les sons ponctuels (deux budgets, deux comportements en pause).
 - **Un service, un périphérique injecté** : toute la logique est écrite une fois, au-dessus d'un petit contrat (jouer un buffer sur une voix à une position). Elle se teste sans carte son, et le son muet se comporte comme le vrai (durées, fins, budget).

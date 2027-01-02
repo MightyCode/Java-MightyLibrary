@@ -22,6 +22,7 @@ import io.github.mightycode.mightylibdemo.main.DemoInventory;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.scenes.gui.OptionsZone;
+import io.github.mightycode.mightylibdemo.scenes.saves.AchievementsZone;
 import io.github.mightycode.mightylibdemo.scenes.saves.GroundZone;
 import org.joml.Vector2f;
 import org.json.JSONException;
@@ -46,7 +47,7 @@ import java.util.function.UnaryOperator;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * What the player keeps, three zones of a fixed interface (DemoZones.screen). slots: three slots of the saves of the
+ * What the player keeps, four zones of a fixed interface (DemoZones.screen). slots: three slots of the saves of the
  * engine (Engine.saves()), slot1 to slot3 in saves/ of the folder of the player, each a counter kept in the save as it
  * changes, an inventory (DemoInventory, an object of Java the save writes by itself) and the position of a square put in
  * it when it is written (onSaving). 1 2 3 choose the slot and play its
@@ -60,9 +61,11 @@ import static org.lwjgl.glfw.GLFW.*;
  * write at the exit of the game on, in a slot apart (auto); C goes on with the last save written: the one of auto is
  * played in the slot it comes from. Delete empties auto too when it comes from the slot. options: the options
  * of the subtitles of the demo (DemoOptions), kept by the engine in options/ of the same folder (OptionsZone).
- * ground: a small map whose tiles a click digs and fills again (GroundZone); the tiles changed are in the save of the
+ * achievements: those of the demo (DemoAchievements), kept apart from the slots (AchievementsZone): J jumps, G rolls a
+ * die, U suspends them, L opens their list. ground: a small map whose tiles a click digs and fills again (GroundZone); the tiles changed are in the save of the
  * slot.
- * Check: "?saves", "?saves list", "?saves show slot1" (the tiles of the ground too), "option list demo", "?zone"; close
+ * Check: "?saves", "?saves list", "?saves show slot1" (the tiles of the ground too), "option list demo",
+ * "achievement list", "?zone"; close
  * the window with the write at the exit on, start again, C. The time played stops while the clock of the game is paused
  * ("time pause").
  */
@@ -73,13 +76,15 @@ public class SaveSlots2D extends Scene {
     private static final List<String> ITEMS = List.of("key", "lamp", "rope");
     static final int ADD_ITEM = GLFW_KEY_I, OLD_VERSION = GLFW_KEY_O, LATER_VERSION = GLFW_KEY_V,
             RESTORE = GLFW_KEY_R, CONTINUE = GLFW_KEY_C;
+    static final int JUMP = GLFW_KEY_J, ROLL = GLFW_KEY_G, SUSPEND = GLFW_KEY_U, LIST = GLFW_KEY_L;
     // The slot of the write at the exit
     static final String EXIT_SLOT = "auto";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
             .withZone(ZoneId.systemDefault());
     // The zones, in virtual pixels of the window of 1280 x 720: {left, top, width, height}
     private static final float[] SLOTS_ZONE = {20, 60, 600, 640};
-    private static final float[] OPTIONS_ZONE = {660, 60, 600, 400};
+    private static final float[] OPTIONS_ZONE = {660, 60, 600, 290};
+    private static final float[] ACHIEVEMENTS_ZONE = {660, 395, 600, 85};
     private static final float[] GROUND_ZONE = {660, 515, 600, 185};
 
     private PlayerData playerData;
@@ -189,6 +194,7 @@ public class SaveSlots2D extends Scene {
     }
 
     private OptionsZone options;
+    private AchievementsZone achievements;
     private GroundZone ground;
     // The keys of the menus drive the widgets of the options, their zone gone to
     private boolean keysToOptions;
@@ -219,13 +225,19 @@ public class SaveSlots2D extends Scene {
                 demoHelp.key(LATER_VERSION) + " gives its section a later version: F9 refuses it and names the demo",
                 "F6 turns the write at the exit of the game, in the slot " + EXIT_SLOT + ", on or off",
                 demoHelp.key(CONTINUE) + " goes on with the last save written, the one of the exit in its own slot",
+                demoHelp.key(JUMP) + " jumps, " + demoHelp.key(ROLL) + " rolls a die: the achievements they unlock",
+                demoHelp.key(SUSPEND) + " suspends the achievements, as a cheat does, " + demoHelp.key(LIST)
+                        + " opens their list",
                 "The mouse changes the options, or the keys of the menus once their zone is gone to")
                 .commands("option list demo", "option set demo:subtitles.color yellow", "saves", "saves list",
-                        "saves show slot1", "saves restore slot1");
+                        "saves show slot1", "saves restore slot1", "achievement list",
+                        "achievement reset --all");
 
         zones = DemoZones.screen(this);
         zones.place("slots", SLOTS_ZONE[0], SLOTS_ZONE[1], SLOTS_ZONE[2], SLOTS_ZONE[3]);
         zones.place("options", OPTIONS_ZONE[0], OPTIONS_ZONE[1], OPTIONS_ZONE[2], OPTIONS_ZONE[3]);
+        zones.place("achievements", ACHIEVEMENTS_ZONE[0], ACHIEVEMENTS_ZONE[1], ACHIEVEMENTS_ZONE[2],
+                ACHIEVEMENTS_ZONE[3]);
         setClearColor(0.15f, 0.17f, 0.2f);
         playerData = engine().playerData();
         saves = engine().saves();
@@ -242,11 +254,14 @@ public class SaveSlots2D extends Scene {
 
         options = new OptionsZone(this, OPTIONS_ZONE);
         options.launch();
+        achievements = new AchievementsZone(this, ACHIEVEMENTS_ZONE);
+        achievements.launch();
         ground = new GroundZone(this, GROUND_ZONE);
         ground.launch(resources().getResource(TileMap.class, GroundZone.MAP));
         zones.place("ground", GROUND_ZONE[0], GROUND_ZONE[1], GROUND_ZONE[2], GROUND_ZONE[3]);
         zones.status("ground", ground::state);
         zones.status("options", options::state);
+        zones.status("achievements", achievements::state);
         zones.status("slots", () -> shown);
 
         read();
@@ -255,6 +270,9 @@ public class SaveSlots2D extends Scene {
     @Override
     public void update() {
         super.update();
+        // The keys are for the list of the achievements
+        if (!screens().isEmpty())
+            return;
 
         KeyboardManager keyboard = context().getKeyboardManager();
         if (keyboard.keyPressed(GLFW_KEY_ESCAPE)) {
@@ -302,6 +320,16 @@ public class SaveSlots2D extends Scene {
             read();
         if (keyboard.keyPressed(GLFW_KEY_DELETE))
             empty();
+
+        if (keyboard.keyPressed(JUMP))
+            achievements.jump();
+        if (keyboard.keyPressed(ROLL))
+            achievements.roll();
+        if (keyboard.keyPressed(SUSPEND))
+            achievements.cheat();
+        if (keyboard.keyPressed(LIST))
+            achievements.openList();
+        achievements.update();
 
         if (zones.isCurrent("options") != keysToOptions) {
             keysToOptions = !keysToOptions;
@@ -553,6 +581,10 @@ public class SaveSlots2D extends Scene {
         return shown;
     }
 
+    AchievementsZone achievements() {
+        return achievements;
+    }
+
     GroundZone ground() {
         return ground;
     }
@@ -565,6 +597,7 @@ public class SaveSlots2D extends Scene {
         square.display();
         state.display();
         options.display();
+        achievements.display();
         ground.display();
         zones.display();
 
@@ -582,6 +615,7 @@ public class SaveSlots2D extends Scene {
         square.unload();
         state.unload();
         options.unload();
+        achievements.unload();
         ground.unload();
     }
 }

@@ -30,6 +30,8 @@ final class ReplayHeader {
     // Identifier of the option to its JSON value, and of the scheme to its player
     JSONObject options = new JSONObject();
     JSONObject schemes = new JSONObject();
+    // What the player had unlocked and counted, and the suspension; null in a replay made before the achievements
+    JSONObject achievements;
     // What it read of the folder of the player
     SeenFiles files = new SeenFiles();
     boolean consoleOpen;
@@ -50,6 +52,7 @@ final class ReplayHeader {
         json.putOpt("saveSlot", saveSlot);
         json.putOpt("save", save);
         json.putOpt("failure", failure);
+        json.putOpt("achievements", achievements);
         if (beforeLaunch != null)
             json.put("beforeLaunch", beforeLaunch.toJson());
         if (beforeTicks != null)
@@ -79,6 +82,7 @@ final class ReplayHeader {
         header.save = json.optString("save", null);
         header.options = json.getJSONObject("options");
         header.schemes = json.getJSONObject("schemes");
+        header.achievements = json.optJSONObject("achievements");
         header.files = SeenFiles.FromJson(json.getJSONObject("files"));
         header.consoleOpen = json.getBoolean("consoleOpen");
         header.ticks = json.getInt("ticks");

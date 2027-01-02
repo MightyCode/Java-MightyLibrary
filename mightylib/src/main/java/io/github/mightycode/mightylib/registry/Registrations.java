@@ -1,5 +1,9 @@
 package io.github.mightycode.mightylib.registry;
 
+import io.github.mightycode.mightylib.achievements.Achievement;
+import io.github.mightycode.mightylib.achievements.AchievementDeclaration;
+import io.github.mightycode.mightylib.achievements.GameFact;
+import io.github.mightycode.mightylib.achievements.PlayerCounter;
 import io.github.mightycode.mightylib.entities.EntityCallback;
 import io.github.mightycode.mightylib.entities.EntityFactories;
 import io.github.mightycode.mightylib.entities.EntityMethod;
@@ -38,11 +42,13 @@ import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
@@ -72,6 +78,12 @@ public final class Registrations {
             new Entries<>("Widget of the options of the type", Class::getSimpleName);
     final Entries<Class<?>, IOptionBlockFactory<?>> optionBlocks =
             new Entries<>("Block of the options of the type", Class::getSimpleName);
+    final Entries<Identifier, AchievementDeclaration> achievements = new Entries<>("Achievement", Identifier::toString);
+    final Entries<Identifier, PlayerCounter> counters = new Entries<>("Counter", Identifier::toString);
+    // Those an achievement or a counter waits for, as the first plugin that names them
+    final Map<Identifier, GameFact<?>> facts = new HashMap<>();
+    // By plugin, in their order
+    private final Map<String, List<Consumer<? super Achievement>>> unlockListeners = new LinkedHashMap<>();
     final Entries<ServiceKey<?>, ServiceDeclaration<?>> services = new Entries<>("Service", ServiceKey::toString);
     // Around the service of their key, in the order of the calls (the plugins one after the other)
     final List<ServiceWrapping<?>> serviceWrappings = new ArrayList<>();
@@ -116,6 +128,10 @@ public final class Registrations {
         sources.computeIfAbsent(plugin, key -> new ArrayList<>()).add(source);
     }
 
+    void addUnlockListener(String plugin, Consumer<? super Achievement> listener) {
+        unlockListeners.computeIfAbsent(plugin, key -> new ArrayList<>()).add(listener);
+    }
+
     // A registration failed: the engine won't build the stack, nothing else closes them
     void closeSources() {
         for (List<IResourceSource> ofPlugin : sources.values()) {
@@ -125,6 +141,8 @@ public final class Registrations {
     }
 
     void freeze() {
+        checkCounters();
+
         inputRegistry = new InputRegistry();
         for (InputsSection.Input input : inputs.values()) {
             if (input.action != null)
@@ -184,6 +202,17 @@ public final class Registrations {
                 .collect(Collectors.toUnmodifiableList());
 
         frozen = true;
+    }
+
+    // An achievement may wait for a counter of another plugin, which declares it
+    private void checkCounters() {
+        for (AchievementDeclaration declaration : achievements.values())
+            declaration.achievement().counter().ifPresent(counter -> {
+                if (counters.get(counter.identifier()) == null)
+                    throw new IllegalStateException("The achievement " + declaration.achievement() + " of "
+                            + declaration.plugin() + " waits for the counter " + counter + ", which the plugin "
+                            + counter.identifier().namespace() + " does not declare (registry.achievements().counter)");
+            });
     }
 
     void checkOpen() {
@@ -342,6 +371,21 @@ public final class Registrations {
     /** The options of every plugin, in registration order. */
     public List<OptionDeclaration<?>> options() {
         return Collections.unmodifiableList(options.values());
+    }
+
+    /** The achievements of every plugin, in registration order. */
+    public List<AchievementDeclaration> achievements() {
+        return Collections.unmodifiableList(achievements.values());
+    }
+
+    /** The counters of the player of every plugin, in registration order. */
+    public List<PlayerCounter> counters() {
+        return Collections.unmodifiableList(counters.values());
+    }
+
+    /** Those told of each achievement unlocked, by the namespace of their plugin, in the order of the plugins. */
+    public Map<String, List<Consumer<? super Achievement>>> unlockListeners() {
+        return Collections.unmodifiableMap(unlockListeners);
     }
 
     /** The same options in the order the screens show them in their page ({@link OptionsSection#moveAfter}). */

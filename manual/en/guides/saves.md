@@ -162,4 +162,5 @@ In the [debug console](../getting-started/debug-console.md):
 - [Entities](entities.md): what a room remembers, the tiles changed.
 - [Screens over a scene](screens.md): the menu, its confirmation.
 - [Options of the player](player-options.md): what is kept for all the games of a player.
+- [Achievements](achievements.md): what the player has done once, in any of their games.
 - [Random draws](random.md): the state of a stream in a save, to give the same draws after a reading.

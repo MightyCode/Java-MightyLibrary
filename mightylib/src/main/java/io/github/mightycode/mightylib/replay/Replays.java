@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.replay;
 
+import io.github.mightycode.mightylib.achievements.internal.AchievementsAccess;
 import io.github.mightycode.mightylib.console.IConsoleService;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputScheme;
@@ -108,6 +109,7 @@ public final class Replays {
         private final Moment moment;
         private Object save;
         private final List<Runnable> options = new ArrayList<>();
+        private JSONObject achievements;
         private final Map<InputScheme, Integer> schemes = new LinkedHashMap<>();
 
         private Real(Moment moment) { this.moment = moment; }
@@ -436,6 +438,7 @@ public final class Replays {
         }
         header.saveSlot = header.save == null ? null : engine.saves().currentSlot();
         header.options = optionValues();
+        header.achievements = AchievementsAccess.achievements().state(engine.achievements());
         for (InputScheme scheme : engine.inputRegistry().getSchemes())
             header.schemes.put(scheme.toString(), inputs().players().playerOf(scheme));
         MainAccess.playerData().note(engine.playerData(), header.files);
@@ -523,6 +526,10 @@ public final class Replays {
 
         // From here on, nothing is written in the folder of the player until the next scene
         real = new Real(Moment.Of(engine));
+        // First: the counters of the player not written yet are
+        real.achievements = AchievementsAccess.achievements().replace(engine.achievements(), header.achievements);
+        if (header.achievements == null && hasAchievements())
+            warn("it was made before the achievements were recorded, none is unlocked in it");
         PlayerData playerData = engine.playerData();
         MainAccess.playerData().detach(playerData, header.files);
         try {
@@ -540,6 +547,11 @@ public final class Replays {
         InputsAccess.devices().replay(inputs(), InputsAccess.devices().newFrame());
         playback.setProbe(new StateProbe(engine, playback.scene, checks));
         header.beforeInit.restore(engine);
+    }
+
+    private boolean hasAchievements() {
+        return !engine.achievements().list().isEmpty()
+                || !AchievementsAccess.achievements().counters(engine.achievements()).isEmpty();
     }
 
     private void assign(InputScheme scheme, int player) {
@@ -644,6 +656,7 @@ public final class Replays {
         for (Map.Entry<InputScheme, Integer> scheme : real.schemes.entrySet())
             assign(scheme.getKey(), scheme.getValue());
         SavesAccess.saves().restore(engine.saves(), real.save);
+        AchievementsAccess.achievements().restore(engine.achievements(), real.achievements);
         // Neither its pause, its scale nor its seed stay for the next scene
         real.moment.restore(engine);
         MainAccess.playerData().detach(engine.playerData(), null);

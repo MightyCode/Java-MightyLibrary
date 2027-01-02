@@ -10,6 +10,7 @@
  *
  * <p>Experimental packages (every other package is stable):
  * <ul>
+ * <li>{@link io.github.mightycode.mightylib.achievements}</li>
  * <li>{@link io.github.mightycode.mightylib.algorithms}</li>
  * <li>{@link io.github.mightycode.mightylib.algorithms.astar}</li>
  * <li>{@link io.github.mightycode.mightylib.algorithms.dijkstra}</li>
@@ -105,6 +106,7 @@ module io.github.mightycode.mightylib {
     requires party.iroiro.luajava.lua54;
 
 
+    exports io.github.mightycode.mightylib.achievements;
     exports io.github.mightycode.mightylib.algorithms;
     exports io.github.mightycode.mightylib.algorithms.astar;
     exports io.github.mightycode.mightylib.algorithms.dijkstra;

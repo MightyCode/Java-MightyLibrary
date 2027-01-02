@@ -24,6 +24,7 @@
 - `donnees-joueur.md` (`main`) : `PlayerData`, dossier du joueur, écritures.
 - `sauvegardes.md` (`saves`) : parties, emplacements, résumé, temps de jeu, liste pour un menu, partie en cours, objets du jeu, versions et conversions, format du fichier, écriture à l'arrêt.
 - `options.md` (`options`) : options du joueur : types, déclaration, valeurs, fichiers par portée, effets, options du moteur.
+- `achievements.md` (`achievements`) : succès : déclaration, compteurs et faits, déblocage, fichier, notification.
 - `ressources-cpu.md` (`resources`) : types, sources, états, priorités, références par lot et par propriétaire, échecs.
 - `ressources-rechargement.md` (`resources`) : rechargement à chaud, copies, observateur de fichiers.
 - `ressources-gpu.md` (`graphics`) : `GLResources`, éléments GL comptés, contextes.

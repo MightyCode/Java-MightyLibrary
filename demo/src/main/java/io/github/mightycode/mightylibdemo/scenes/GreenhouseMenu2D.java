@@ -40,7 +40,7 @@ public class GreenhouseMenu2D extends Scene {
     private GreenhouseLook look;
     private GUIGroup group;
     private ScrollList list;
-    private Button resume, create, play, delete, back;
+    private Button resume, create, achievements, play, delete, back;
     private Text title, empty, details, said;
     private DemoHelp demoHelp;
     // The slots of the rows, in their order
@@ -79,6 +79,7 @@ public class GreenhouseMenu2D extends Scene {
                 EngineResources.PIXEL_FONT, GreenhouseLook.SMALL)).setRowStyle(look.rows());
         resume = button("Continue", TOP);
         create = button("New greenhouse", TOP + 52);
+        achievements = button("Achievements", TOP + 104);
         play = button("Play", 400);
         // Far from the button that plays
         delete = button("Delete", 540);
@@ -170,6 +171,8 @@ public class GreenhouseMenu2D extends Scene {
             play(games.latest());
         else if (activated == create)
             screens().open(MenuSounds.On(new NewGameScreen(look, games.proposedTitle(), this::start)));
+        else if (activated == achievements)
+            screens().open(look.achievements());
         else if (activated == play)
             play(chosen);
         else if (activated == delete)
@@ -280,7 +283,7 @@ public class GreenhouseMenu2D extends Scene {
     String chosenSlot() { return chosen; }
 
     /** Continue, New greenhouse, Play, Delete, Menu of the demo. */
-    List<Button> buttons() { return List.of(resume, create, play, delete, back); }
+    List<Button> buttons() { return List.of(resume, create, play, delete, back, achievements); }
 
     String said() { return said.text(); }
 }
