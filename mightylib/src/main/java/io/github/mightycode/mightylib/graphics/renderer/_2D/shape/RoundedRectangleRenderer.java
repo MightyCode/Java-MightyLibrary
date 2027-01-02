@@ -10,8 +10,8 @@ import org.joml.Vector4f;
  * (which stays the renderer of the sprites).
  */
 public final class RoundedRectangleRenderer extends VectorShape2DRenderer {
-    // Top left, top right, bottom right, bottom left
-    private final Vector4f radii = new Vector4f();
+    // Top left, top right, bottom right, bottom left. Not new Vector4f(), whose w is 1: a sharp rectangle
+    private final Vector4f radii = new Vector4f(0f);
 
     public RoundedRectangleRenderer() {
         this(EngineResources.ROUNDED_RECTANGLE_2D);

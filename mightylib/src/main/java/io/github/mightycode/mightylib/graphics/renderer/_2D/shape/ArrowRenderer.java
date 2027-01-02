@@ -138,8 +138,12 @@ public final class ArrowRenderer extends GeometricShape2DRenderer {
         if (headFilled) {
             // The line stops at the base of the head
             List<Vector2f> shaft = new ArrayList<>(line.subList(0, line.size() - 1));
-            if (headLength < lastLength)
-                shaft.add(headBase);
+            if (headLength < lastLength) {
+                // The flat end and the base of the head both go in (strokeFlatInset): the line goes on under the head,
+                // so that they still meet
+                float under = headWidth > 0f ? Math.min(3 * strokeFlatInset(), 0.5f * headLength) : 0f;
+                shaft.add(new Vector2f(direction).mul(under).add(headBase));
+            }
             if (withStroke)
                 addLineStroke(mesh, shaft, false, cap, EStrokeCap.BUTT);
 

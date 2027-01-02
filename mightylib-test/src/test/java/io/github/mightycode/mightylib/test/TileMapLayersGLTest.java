@@ -298,6 +298,21 @@ class TileMapLayersGLTest {
         });
     }
 
+    // Its renderers let go: a second unload gives back no geometry again (an exception of the count), and a map given
+    // after it is drawn
+    @Test
+    void unloadedTwiceThenGivenAMapAgain(SceneRunner runner) {
+        withLayers(runner, "layers", fixture -> {
+            fixture.layers.unload();
+            fixture.layers.unload();
+            assertTrue(fixture.layers.getCategories().isEmpty());
+            fixture.layers.display();
+            fixture.layers.setTileMap(fixture.map);
+            assertEquals(List.of("Back", "Front"), new ArrayList<>(fixture.layers.getCategories()));
+            assertEquals(5 * TILE_INDICES, fixture.layers.getTileMapRenderer("Back").getMesh().getIndexCount());
+        });
+    }
+
     // Both animations change at the same tick: each one advances (the update stopped at the first that changed, the
     // other ones drifted apart)
     @Test

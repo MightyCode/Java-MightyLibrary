@@ -34,7 +34,6 @@ public final class LayersTileMapRenderer {
     public void setTileMap(TileMapInstance tiles) {
         TileMap tilemap = tiles.map();
         unloadExistingRenderer();
-        layerTileMapRenderer.clear();
 
         for (String category : tilemap.getLayersCategories()) {
             TileMapRenderer renderer = new TileMapRenderer(shader, frequentlyUpdate, category);
@@ -99,6 +98,8 @@ public final class LayersTileMapRenderer {
     public void unloadExistingRenderer() {
         for(TileMapRenderer renderer : layerTileMapRenderer.values())
             renderer.unload();
+        // Each geometry given back once: a second unload, or another map after it, finds nothing
+        layerTileMapRenderer.clear();
     }
 
     public void unload(){

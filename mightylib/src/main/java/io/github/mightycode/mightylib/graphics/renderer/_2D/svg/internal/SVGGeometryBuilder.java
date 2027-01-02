@@ -847,7 +847,7 @@ public final class SVGGeometryBuilder {
             AppendMoved(strokes.dashed(strokeLines, dashLengths, dashOffset, name), transform, rootLines);
             Polylines outline = strokes.outlineStroke(rootLines, null, 0f, style.strokeLineJoin(), cap, cap,
                     style.strokeMiterLimit(), StrokeOutline.DrawnHalfWidth(0.5f * strokeWidth * pixelScale * pixel,
-                            pixel), name);
+                            pixel), 0f, name);
             strokeArea.clear();
             AppendMoved(outline, inverse, strokeArea);
             tessellator.fillClipped(strokeArea, EFillRule.NON_ZERO, shapeClips, tolerance, name, fill);
