@@ -6,9 +6,9 @@ import io.github.mightycode.mightylib.achievements.PlayerCounter;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import static io.github.mightycode.mightylib.achievements.TestAchievements.plugin;
 import static org.junit.jupiter.api.Assertions.*;
 
 // What the plugins declare of the achievements: their namespaces, their counters, the ones of a mod
@@ -18,16 +18,6 @@ class AchievementsSectionTest {
     private static final PlayerCounter DEATHS = PlayerCounter.of("game:deaths").counts(DIED);
     private static final Achievement SECRET = Achievement.of("game:secret");
     private static final Achievement WINNER = Achievement.counted("game:winner", WINS, 10);
-
-    private static IPlugin plugin(String namespace, Consumer<AchievementsSection> register) {
-        return new IPlugin() {
-            @Override
-            public String namespace() { return namespace; }
-
-            @Override
-            public void register(EngineRegistry registry) { register.accept(registry.achievements()); }
-        };
-    }
 
     private static Registrations collect(IPlugin... plugins) {
         return EngineRegistry.Collect(plugin(Identifier.ENGINE_NAMESPACE, section -> {}), List.of(plugins));

@@ -8,12 +8,18 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.MightySceneTest;
+import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
+import io.github.mightycode.mightylib.test.TestEngine;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +33,8 @@ class AchievementsReplayGLTest {
     private static final PlayerCounter TICKS = PlayerCounter.of("test_prizes:ticks");
     private static final Achievement EIGHT = Achievement.counted("test_prizes:eight", TICKS, 8);
     private static final Achievement FIRST = Achievement.of("test_prizes:first");
+
+    private static final String FILE = "achievements/test_prizes.json";
 
     private static final List<Achievement> TOLD = new ArrayList<>();
 
@@ -57,6 +65,12 @@ class AchievementsReplayGLTest {
             achievements.unlock(FIRST);
             achievements.add(TICKS, 1);
             seen.add(achievements.value(TICKS) + " " + achievements.isUnlocked(EIGHT));
+        }
+
+        @Override
+        public void unload() {
+            super.unload();
+            engine().achievements().add(TICKS, 100);
         }
     }
 
@@ -112,6 +126,33 @@ class AchievementsReplayGLTest {
         assertEquals(2, achievements().value(TICKS));
         assertFalse(achievements().isUnlocked(FIRST));
         assertTrue(achievements().isSuspended());
+    }
+
+    @Test
+    void anEngineStoppedInAReplayKeepsTheRealOnes(@TempDir Path player) throws IOException {
+        try (TestEngine engine = MightyTest.withWindow(new Config().get().setPlayerDataFolder(player.toString()))
+                .start()) {
+            SceneRunner scenes = engine.scenes().record();
+            scenes.start(CountingScene::new).untilLoaded().ticks(4);
+            Replay replay = engine.engine().replays().take();
+            scenes.toEmptyScene();
+            assertTrue(engine.execute("achievement reset --all").isSuccess());
+            engine.run(() -> engine.engine().achievements().add(TICKS, 2));
+            scenes.replay(replay, CountingScene::new);
+        }
+        JSONObject kept = new JSONObject(Files.readString(player.resolve(FILE)));
+        assertEquals(2, kept.getJSONObject("counters").getInt("ticks"), kept.toString());
+        assertEquals(0, kept.getJSONObject("unlocked").length(), kept.toString());
+    }
+
+    @Test
+    void theEndOfASceneWritesWhatItCounted() throws IOException {
+        runner.start(CountingScene::new).untilLoaded().ticks(1);
+        achievements().add(TICKS, 50);
+        long counted = achievements().value(TICKS);
+        runner.toEmptyScene();
+        String written = runner.engine().engine().playerData().readString(FILE).orElseThrow();
+        assertEquals(counted + 100, new JSONObject(written).getJSONObject("counters").getLong("ticks"));
     }
 
     @Test
