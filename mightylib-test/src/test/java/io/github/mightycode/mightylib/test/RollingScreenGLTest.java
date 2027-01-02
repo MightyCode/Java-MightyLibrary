@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
 
 /*
- * Texts that go up by themselves: their speed, a direction held, the end, what closes the screen and its sounds, only
+ * Texts that go up by themselves: their speed, a direction held, Up that stops them, the end, what closes the screen and its sounds, only
  * what is on the screen drawn, the layout of a game, everything given back.
  */
 @MightySceneTest(config = RollingScreenGLTest.Config.class, sources = HeardSounds.SCREEN_SOUNDS)
@@ -109,6 +109,48 @@ class RollingScreenGLTest {
         runner.ticks(10);
         assertEquals(0, screen.scrolled());
         runner.release(MenuActions.UP);
+    }
+
+    // Up held, then released: back by some pixels
+    private static void goBack(SceneRunner runner, RollingScreen screen) {
+        float before = screen.scrolled();
+        runner.hold(MenuActions.UP);
+        runner.ticks(10);
+        runner.release(MenuActions.UP);
+        assertTrue(screen.scrolled() < before, "back from " + before + " to " + screen.scrolled());
+        runner.ticks(1);
+    }
+
+    @Test
+    void upStopsItUntilDownWhenAsked(SceneRunner runner) {
+        Scene scene = started(runner);
+        RollingScreen screen = opened(runner, credits());
+        float ticks = 30 * scene.engine().time().fixedDeltaTime();
+        runner.ticks(90);
+
+        // By default, it goes on
+        goBack(runner, screen);
+        assertEquals(SPEED * ticks, moved(runner, screen), TOLERANCE);
+
+        // The Up of before does not count
+        screen.setStopsOnUp(true);
+        assertEquals(SPEED * ticks, moved(runner, screen), TOLERANCE);
+
+        goBack(runner, screen);
+        assertTrue(screen.scrolled() > 0);
+        assertEquals(0, moved(runner, screen));
+
+        // Down held at its usual speed, then it goes up by itself
+        runner.hold(MenuActions.DOWN);
+        assertEquals(6 * SPEED * ticks, moved(runner, screen), 6 * TOLERANCE);
+        runner.release(MenuActions.DOWN);
+        runner.ticks(1);
+        assertEquals(SPEED * ticks, moved(runner, screen), TOLERANCE);
+
+        // No longer asked: it does not stay stopped
+        goBack(runner, screen);
+        screen.setStopsOnUp(false);
+        assertEquals(SPEED * ticks, moved(runner, screen), TOLERANCE);
     }
 
     @Test

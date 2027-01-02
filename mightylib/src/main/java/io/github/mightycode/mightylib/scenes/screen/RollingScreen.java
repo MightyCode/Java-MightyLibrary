@@ -79,6 +79,7 @@ public class RollingScreen extends Screen {
     private float speed = -1;
     private float heldFactor = DEFAULT_HELD_FACTOR;
     private float start = DEFAULT_START;
+    private boolean stopsOnUp;
 
     // Those of newText, released with the content
     private final List<Text> texts = new ArrayList<>();
@@ -88,6 +89,8 @@ public class RollingScreen extends Screen {
     private float placedWidth, placedHeight;
     private float scrolled;
     private boolean ended;
+    // The player went up (setStopsOnUp): still while no direction is held
+    private boolean stopped;
     private final Vector2f place = new Vector2f();
 
     /** An empty screen: give it its texts, then open it. */
@@ -173,6 +176,16 @@ public class RollingScreen extends Screen {
             throw new IllegalArgumentException("A factor of " + factor);
 
         heldFactor = factor;
+        return this;
+    }
+
+    /**
+     * Whether {@link MenuActions#UP} stops the content, to read at one's own pace: it then only moves while a direction
+     * is held, until {@link MenuActions#DOWN} starts it again. False by default: it goes up again once Up is released.
+     */
+    public final RollingScreen setStopsOnUp(boolean stopsOnUp) {
+        this.stopsOnUp = stopsOnUp;
+        stopped = stopped && stopsOnUp;
         return this;
     }
 
@@ -328,10 +341,14 @@ public class RollingScreen extends Screen {
         }
 
         float moved = speed >= 0 ? speed : placedHeight / SECONDS_PER_SCREEN;
-        if (drivers.getState(MenuActions.UP))
+        if (drivers.getState(MenuActions.UP)) {
             moved *= -heldFactor;
-        else if (drivers.getState(MenuActions.DOWN))
+            stopped = stopsOnUp;
+        } else if (drivers.getState(MenuActions.DOWN)) {
             moved *= heldFactor;
+            stopped = false;
+        } else if (stopped)
+            moved = 0;
         // The real time: this screen pauses the one of the game. Bounded as that one: after a long tick (the window
         // moved with the mouse), nothing is skipped
         GameTime time = engine().time();
