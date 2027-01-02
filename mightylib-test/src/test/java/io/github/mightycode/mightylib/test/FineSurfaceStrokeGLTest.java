@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.ArrowRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.CircleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EPointShape;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeAlignment;
@@ -29,7 +30,6 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -223,20 +223,40 @@ class FineSurfaceStrokeGLTest {
         });
     }
 
+    // Without anti-aliasing: a line, its dashes, an arrow with a filled head, whole and dashed up to its head, each
+    // opaque then semi-transparent 50 lower: the same pixels, of one color (blended once)
     @Test
-    @Disabled("The outline of a semi-transparent stroke is built half a pixel in across the line, not at its flat ends:"
-            + " without anti-aliasing they go half a pixel too far (docs/limites.md, Chemins vectoriels)")
-    void theFlatEndsOfASemiTransparentLineAreThoseOfAnOpaqueOne(SceneRunner runner) {
+    void semiTransparentStrokesCoverThePixelsOfOpaqueOnes(SceneRunner runner) {
         ShapesScene started = start(runner, scene -> {
-            scene.add(new PolylineRenderer().setPoints(points(0, 0, 60, 0)), 10, 20, 6, false);
-            scene.add(new PolylineRenderer().setPoints(points(0, 0, 60, 0)), 10, 50, 6, false)
-                    .setStrokeColor(new Color4f(1f, 1f, 1f, 0.5f));
+            for (int copy = 0; copy < 2; ++copy) {
+                float y = 50 * copy;
+                Color4f color = new Color4f(1f, 1f, 1f, copy == 0 ? 1f : 0.5f);
+                scene.add(new PolylineRenderer().setPoints(points(0, 0, 60, 0)), 10, 10 + y, 6, false)
+                        .setStrokeColor(color);
+                scene.add(new PolylineRenderer().setPoints(points(0, 0, 60, 0)), 10, 30 + y, 6, false)
+                        .setDashes(7, 5).setStrokeColor(color);
+                scene.add(new ArrowRenderer().setLine(new Vector2f(0, 0), new Vector2f(60, 0)).setHead(20, 15, true),
+                        85, 12 + y, 4, false).setStrokeColor(color);
+                scene.add(new ArrowRenderer().setLine(new Vector2f(0, 0), new Vector2f(60, 0)).setHead(20, 15, true),
+                        85, 35 + y, 4, false).setDashes(8, 8).setStrokeColor(color);
+            }
         });
         everywhere(runner, started, (resolution, name) -> {
             CapturedImage image = runner.capture();
-            for (int x = LEFT; x < LEFT + WIDTH * FACTOR; ++x)
-                assertEquals(rgb(image, x, TOP + 20 * FACTOR) == BLACK, rgb(image, x, TOP + 50 * FACTOR) == BLACK,
-                        name + " at " + x);
+            int color = rgb(image, LEFT + 40 * FACTOR, TOP + 60 * FACTOR);
+            int different = 0;
+            StringBuilder where = new StringBuilder();
+            for (int y = TOP; y < TOP + 50 * FACTOR; ++y) {
+                for (int x = LEFT; x < LEFT + WIDTH * FACTOR; ++x) {
+                    int transparent = rgb(image, x, y + 50 * FACTOR);
+                    if (transparent == (rgb(image, x, y) == BLACK ? BLACK : color))
+                        continue;
+                    if (++different <= 8)
+                        where.append(' ').append((x - LEFT) / (float) FACTOR).append(',')
+                                .append((y - TOP) / (float) FACTOR).append(':').append(Integer.toHexString(transparent));
+                }
+            }
+            assertEquals(0, different, name + " different at" + where);
         });
     }
 

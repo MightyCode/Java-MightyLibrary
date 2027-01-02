@@ -92,7 +92,7 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
         EStrokeUnit unit = getStrokeUnit();
         boolean dashed = dashes != null;
         float pixel = StrokeBuild.NeedsPixel(width, alpha, unit, dashed) ? worldPerPixel() : 1f;
-        boolean strokeOutdated = strokeBuild.update(width, alpha, unit, dashed, pixel,
+        boolean strokeOutdated = strokeBuild.update(width, alpha, unit, dashed, isAntialiasing(), pixel,
                 ScreenPixels.PerVirtualPixel());
         if (geometryDirty || strokeOutdated || geometryOutdated()) {
             strokeMesh.clear();
@@ -181,7 +181,8 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
         }
         if (strokeBuild.asFill()) {
             addToStrokeArea(mesh, lines, strokes.outlineStroke(lines, lengths, dashOffset * dashScale, join, startCap,
-                    endCap, miterLimit, strokeBuild.halfWidth(), getClass().getSimpleName()));
+                    endCap, miterLimit, strokeBuild.halfWidth(), strokeBuild.flatInset(),
+                    getClass().getSimpleName()));
             return;
         }
         lineStroke.clear();
@@ -202,7 +203,7 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
         }
         Polylines lines = line(points, closed);
         addToStrokeArea(mesh, lines, strokes.outlineStroke(lines, null, 0f, join, cap, cap, miterLimit,
-                strokeBuild.halfWidth(), getClass().getSimpleName()));
+                strokeBuild.halfWidth(), strokeBuild.flatInset(), getClass().getSimpleName()));
     }
 
     // True while building with the stroke turned into a fill (addStrokeArea then unites an area with it)
@@ -211,13 +212,19 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
     }
 
     /*
-     * Adds the polygon (x, y pairs, either winding) to the area of the strokes turned into a fill, in the stroke
-     * color: covered once with them (the filled head of an arrow). Only while strokeAsFill.
+     * Adds the triangle (x, y pairs, either winding) to the area of the strokes turned into a fill, in the stroke
+     * color: covered once with them (the filled head of an arrow). Its edges go strokeFlatInset in. Only while
+     * strokeAsFill.
      */
-    final void addStrokeArea(StrokeMesh mesh, float[] polygon) {
-        StrokeOutline.AddPolygon(strokeArea, polygon);
-        for (int i = 0; i + 1 < polygon.length; i += 2)
-            mesh.includeInBox(polygon[i], polygon[i + 1]);
+    final void addStrokeArea(StrokeMesh mesh, float[] triangle) {
+        StrokeOutline.AddPolygon(strokeArea, StrokeOutline.InsetTriangle(triangle, strokeBuild.flatInset()));
+        for (int i = 0; i + 1 < triangle.length; i += 2)
+            mesh.includeInBox(triangle[i], triangle[i + 1]);
+    }
+
+    // How far the flat ends of the strokes and the edges of addStrokeArea go in during this build, in world units
+    final float strokeFlatInset() {
+        return strokeBuild.flatInset();
     }
 
     // The points as one polyline (reused)

@@ -14,7 +14,7 @@ class StrokeBuildTest {
     // On a surface of one pixel per virtual pixel
     private static boolean update(StrokeBuild build, float width, float alpha, EStrokeUnit unit, boolean dashed,
                                   float worldPerPixel) {
-        return build.update(width, alpha, unit, dashed, worldPerPixel, 1);
+        return build.update(width, alpha, unit, dashed, true, worldPerPixel, 1);
     }
 
     // 3 pixels per virtual pixel: the dashes and the width of a virtual pixel, the outline half a pixel of the
@@ -22,20 +22,20 @@ class StrokeBuildTest {
     @Test
     void onAFineSurfaceTheWidthAndTheDashesAreThoseOfAVirtualPixel() {
         StrokeBuild build = new StrokeBuild();
-        build.update(4f, 0.5f, EStrokeUnit.VIRTUAL_PIXELS, true, 0.25f, 3);
+        build.update(4f, 0.5f, EStrokeUnit.VIRTUAL_PIXELS, true, true, 0.25f, 3);
         assertEquals(0.75f, build.dashScale());
         assertEquals(2f * 0.75f - 0.5f * 0.25f, build.halfWidth());
         build.built();
-        assertFalse(build.update(4f, 0.5f, EStrokeUnit.VIRTUAL_PIXELS, true, 0.25f, 3));
+        assertFalse(build.update(4f, 0.5f, EStrokeUnit.VIRTUAL_PIXELS, true, true, 0.25f, 3));
         // The virtual surface again: the same dashes, a larger inset
-        assertTrue(build.update(4f, 0.5f, EStrokeUnit.VIRTUAL_PIXELS, true, 0.75f, 1));
+        assertTrue(build.update(4f, 0.5f, EStrokeUnit.VIRTUAL_PIXELS, true, true, 0.75f, 1));
         assertEquals(0.75f, build.dashScale());
         assertEquals(1.5f * 0.75f, build.halfWidth());
 
         // In world units the scale counts for nothing
-        build.update(4f, 0.5f, EStrokeUnit.WORLD, true, 0.25f, 1);
+        build.update(4f, 0.5f, EStrokeUnit.WORLD, true, true, 0.25f, 1);
         build.built();
-        assertFalse(build.update(4f, 0.5f, EStrokeUnit.WORLD, true, 0.25f, 3));
+        assertFalse(build.update(4f, 0.5f, EStrokeUnit.WORLD, true, true, 0.25f, 3));
         assertEquals(1f, build.dashScale());
     }
 
@@ -113,5 +113,27 @@ class StrokeBuildTest {
         assertFalse(StrokeBuild.NeedsPixel(4f, 1f, EStrokeUnit.WORLD, true));
         update(dashes, 4f, 1f, EStrokeUnit.WORLD, true, 1f);
         assertEquals(1f, dashes.dashScale());
+    }
+
+    // Its fringe is then drawn full: the flat ends go half a pixel in, and the switch builds again
+    @Test
+    void withoutAntialiasingTheFlatEndsGoHalfAPixelIn() {
+        StrokeBuild build = new StrokeBuild();
+        build.update(4f, 0.5f, EStrokeUnit.VIRTUAL_PIXELS, false, true, 0.25f, 3);
+        assertEquals(0f, build.flatInset());
+        build.built();
+        assertTrue(build.update(4f, 0.5f, EStrokeUnit.VIRTUAL_PIXELS, false, false, 0.25f, 3));
+        assertEquals(0.5f * 0.25f, build.flatInset());
+        build.built();
+        assertFalse(build.update(4f, 0.5f, EStrokeUnit.VIRTUAL_PIXELS, false, false, 0.25f, 3));
+        // In world units, half a pixel of the level
+        build.update(4f, 0.5f, EStrokeUnit.WORLD, false, false, 1f, 1);
+        assertEquals(0.5f * StrokeOutline.LevelPixel(0), build.flatInset());
+
+        // Opaque: extruded by the shader, without fringe
+        build.update(4f, 1f, EStrokeUnit.WORLD, false, false, 1f, 1);
+        assertEquals(0f, build.flatInset());
+        build.built();
+        assertFalse(build.update(4f, 1f, EStrokeUnit.WORLD, false, true, 1f, 1));
     }
 }

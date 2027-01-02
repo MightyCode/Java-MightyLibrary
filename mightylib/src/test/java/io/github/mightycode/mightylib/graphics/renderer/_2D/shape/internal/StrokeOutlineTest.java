@@ -18,6 +18,7 @@ import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The stroke turned into a fill: areas of segments, joins, caps and dashes, crossings covered once, the same fill
@@ -83,6 +84,53 @@ class StrokeOutlineTest {
         for (int i = edges.start(1); i < edges.start(1) + edges.pointCount(1); i++)
             corner |= Math.hypot(edges.x(i) - 9.8, edges.y(i) - 1.4) < 1e-4;
         assertTrue(corner, "the corner of the turned square");
+    }
+
+    private double insetArea(Polylines lines, EStrokeCap start, EStrokeCap end, float inset) {
+        Polylines edges = outline.outline(lines, EStrokeJoin.MITER, start, end, Stroker.DEFAULT_MITER_LIMIT, 1, inset);
+        tessellator.fill(edges, EFillRule.NON_ZERO, TOLERANCE, "test", fill);
+        return fill.area();
+    }
+
+    @Test
+    void onlyTheFlatEndsGoIn() {
+        Polylines segment = lines(false, new float[]{0, 0, 10, 0});
+        assertEquals(2 * 9, insetArea(segment, EStrokeCap.BUTT, EStrokeCap.BUTT, 0.5f), AREA_EPSILON);
+        assertEquals(2 * 9.5 + 2, insetArea(segment, EStrokeCap.BUTT, EStrokeCap.SQUARE, 0.5f), AREA_EPSILON);
+        assertEquals(2 * 12, insetArea(segment, EStrokeCap.SQUARE, EStrokeCap.SQUARE, 0.5f), AREA_EPSILON);
+        // A closed line has no end
+        Polylines square = lines(true, new float[]{0, 0, 10, 0, 10, 10, 0, 10});
+        assertEquals(12 * 12 - 8 * 8, insetArea(square, EStrokeCap.BUTT, EStrokeCap.BUTT, 0.5f), AREA_EPSILON);
+        // Along the line, past the points closer than the inset: [1, 9] left, then around a corner: from (1, 1)
+        Polylines steps = lines(false, new float[]{0, 0, 0.25f, 0, 0.75f, 0, 5, 0, 9.5f, 0, 10, 0});
+        assertEquals(2 * 8, insetArea(steps, EStrokeCap.BUTT, EStrokeCap.BUTT, 1), AREA_EPSILON);
+        Polylines corner = lines(false, new float[]{0, 0, 1, 0, 1, 10});
+        assertEquals(2 * (9 + 1), insetArea(corner, EStrokeCap.BUTT, EStrokeCap.SQUARE, 2), AREA_EPSILON);
+        assertEquals(2 * 8, insetArea(corner, EStrokeCap.BUTT, EStrokeCap.BUTT, 1.5f), AREA_EPSILON);
+        // A line shorter than its two insets keeps a tenth of its length
+        assertEquals(2 * 0.1, insetArea(lines(false, new float[]{0, 0, 1, 0}), EStrokeCap.BUTT, EStrokeCap.BUTT, 3),
+                1e-3);
+        // A dot has no flat end to move
+        Polylines dot = new Polylines();
+        dot.addDot(0, 0, 1, 0, 0);
+        assertEquals(4, insetArea(dot, EStrokeCap.SQUARE, EStrokeCap.SQUARE, 0.5f), AREA_EPSILON);
+    }
+
+    // The 3, 4, 5 triangle, whose inscribed circle has a radius of 1, either winding
+    @Test
+    void aTriangleGoesInByItsEdges() {
+        for (float[] triangle : new float[][]{{0, 0, 4, 0, 0, 3}, {0, 0, 0, 3, 4, 0}}) {
+            assertSame(triangle, StrokeOutline.InsetTriangle(triangle, 0f));
+            float[] inset = StrokeOutline.InsetTriangle(triangle, 0.25f);
+            assertEquals(0.25f, inset[0], 1e-5f);
+            assertEquals(0.25f, inset[1], 1e-5f);
+            assertEquals(0.25f + 3f, Math.max(inset[2], inset[4]), 1e-5f);
+            assertEquals(0.25f + 2.25f, Math.max(inset[3], inset[5]), 1e-5f);
+            // Half of the circle at most
+            assertEquals(0.5f, StrokeOutline.InsetTriangle(triangle, 7f)[0], 1e-5f);
+        }
+        float[] flat = {0, 0, 1, 1, 2, 2};
+        assertSame(flat, StrokeOutline.InsetTriangle(flat, 0.5f));
     }
 
     @Test

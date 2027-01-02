@@ -26,6 +26,8 @@ public final class StrokeOutline {
     private static final float SMOOTH_MITER_COS_HALF = (float) Math.cos(ROUND_STEP / 2);
     private static final float SAME_POINT = 1e-5f;
     private static final float STRAIGHT = 1e-4f;
+    // The part of an open line that the inset of a flat end takes at most
+    private static final double MAX_FLAT_INSET = 0.45;
 
     private final Polylines outline = new Polylines();
 
@@ -40,6 +42,7 @@ public final class StrokeOutline {
     private float halfWidth;
     private EStrokeJoin join;
     private float miterLimit;
+    private float flatInset;
 
     /*
      * The outline of the stroke of every subpath of the lines at the half width (units of the lines): closed
@@ -49,6 +52,16 @@ public final class StrokeOutline {
      */
     public Polylines outline(Polylines lines, EStrokeJoin join, EStrokeCap startCap, EStrokeCap endCap,
                              float miterLimit, float halfWidth) {
+        return outline(lines, join, startCap, endCap, miterLimit, halfWidth, 0f);
+    }
+
+    /*
+     * The same, the flat (BUTT) ends of the open subpaths flatInset in along the line, without going past each other:
+     * for a fringe drawn full over that distance (no antialiasing). The other caps already end half a pixel in, as
+     * far as halfWidth does.
+     */
+    public Polylines outline(Polylines lines, EStrokeJoin join, EStrokeCap startCap, EStrokeCap endCap,
+                             float miterLimit, float halfWidth, float flatInset) {
         if (lines == null || join == null || startCap == null || endCap == null)
             throw new IllegalArgumentException("The lines, the join and the caps of a stroke can't be null");
         outline.clear();
@@ -57,6 +70,7 @@ public final class StrokeOutline {
         this.halfWidth = halfWidth;
         this.join = join;
         this.miterLimit = miterLimit;
+        this.flatInset = flatInset;
         for (int subpath = 0; subpath < lines.subpathCount(); subpath++) {
             load(lines, subpath);
             if (lines.isDot(subpath)) {
@@ -86,6 +100,8 @@ public final class StrokeOutline {
                     outline.endSubpath(true);
                 }
             } else {
+                if (flatInset > 0f && !lines.isDot(subpath))
+                    insetFlatEnds(startCap == EStrokeCap.BUTT, endCap == EStrokeCap.BUTT);
                 outline.beginSubpath();
                 side(true);
                 cap(true, endCap);
@@ -139,6 +155,33 @@ public final class StrokeOutline {
         into.endSubpath(true);
     }
 
+    /*
+     * The triangle (x, y pairs) with its edges moved in by the inset (half of its inscribed circle at most: never
+     * empty), itself for 0: scaled around the center of that circle.
+     */
+    public static float[] InsetTriangle(float[] triangle, float inset) {
+        if (!(inset > 0f))
+            return triangle;
+        // The lengths of the edges opposite to each corner weigh the center
+        double a = Math.hypot(triangle[4] - triangle[2], triangle[5] - triangle[3]);
+        double b = Math.hypot(triangle[0] - triangle[4], triangle[1] - triangle[5]);
+        double c = Math.hypot(triangle[2] - triangle[0], triangle[3] - triangle[1]);
+        double perimeter = a + b + c;
+        double doubleArea = Math.abs(((double) triangle[2] - triangle[0]) * ((double) triangle[5] - triangle[1])
+                - ((double) triangle[3] - triangle[1]) * ((double) triangle[4] - triangle[0]));
+        if (doubleArea == 0)
+            return triangle;
+        double centerX = (a * triangle[0] + b * triangle[2] + c * triangle[4]) / perimeter;
+        double centerY = (a * triangle[1] + b * triangle[3] + c * triangle[5]) / perimeter;
+        double scale = Math.max(1 - inset * perimeter / doubleArea, 0.5);
+        float[] moved = new float[6];
+        for (int i = 0; i < 6; i += 2) {
+            moved[i] = (float) (centerX + (triangle[i] - centerX) * scale);
+            moved[i + 1] = (float) (centerY + (triangle[i + 1] - centerY) * scale);
+        }
+        return moved;
+    }
+
     // ---- The points of a subpath, repeated ones dropped, and its segments ----
 
     private void load(Polylines lines, int subpath) {
@@ -174,6 +217,46 @@ public final class StrokeOutline {
             length[i] = segmentLength;
             directionX[i] = dx / segmentLength;
             directionY[i] = dy / segmentLength;
+        }
+    }
+
+    // The flat ends of the open subpath loaded, moved in by flatInset along the line, never past each other
+    private void insetFlatEnds(boolean start, boolean end) {
+        double total = 0;
+        for (int i = 0; i < count - 1; i++)
+            total += length[i];
+        float inset = (float) Math.min(flatInset, MAX_FLAT_INSET * total);
+        if (end)
+            count -= cut(count - 1, -1, inset);
+        if (start) {
+            int dropped = cut(0, 1, inset);
+            count -= dropped;
+            if (dropped > 0) {
+                System.arraycopy(pointX, dropped, pointX, 0, count);
+                System.arraycopy(pointY, dropped, pointY, 0, count);
+                System.arraycopy(pointSmooth, dropped, pointSmooth, 0, count);
+                System.arraycopy(directionX, dropped, directionX, 0, count - 1);
+                System.arraycopy(directionY, dropped, directionY, 0, count - 1);
+                System.arraycopy(length, dropped, length, 0, count - 1);
+            }
+        }
+    }
+
+    // Cuts the distance from the line at its point from (an end), walking by step (1 or -1): the number of points to
+    // drop, the next one moved to the cut
+    private int cut(int from, int step, float distance) {
+        int point = from;
+        float left = distance;
+        while (true) {
+            int segment = step > 0 ? point : point - 1;
+            if (left < length[segment] || (step > 0 ? segment == count - 2 : segment == 0)) {
+                pointX[point] += directionX[segment] * left * step;
+                pointY[point] += directionY[segment] * left * step;
+                length[segment] -= left;
+                return Math.abs(point - from);
+            }
+            left -= length[segment];
+            point += step;
         }
     }
 
